@@ -37,6 +37,8 @@ import org.bukkit.inventory.InventoryView;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.persistence.PersistentDataContainer;
+import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.scheduler.BukkitScheduler;
 import org.bukkit.scheduler.BukkitTask;
 import org.junit.jupiter.api.AfterEach;
@@ -60,6 +62,7 @@ class StoneListenerCoverageTest {
     int amount;
     String name;
     List<String> lore;
+    Integer stoneLines;
     ItemMeta meta;
 
     StackData(String identity, Kind kind, int amount, String name, List<String> lore) {
@@ -449,6 +452,7 @@ class StoneListenerCoverageTest {
   void fullLoreDoesNotRewriteExistingLinesAndRefunds() {
     List<String> original = List.of("one", "two", "three");
     ItemStack target = target("target", 1, original);
+    stacks.get(target).stoneLines = 3;
     begin(Kind.LORE, 1, 7, target);
     chat("four");
     callbacks.getFirst().run();
@@ -456,6 +460,41 @@ class StoneListenerCoverageTest {
     assertEquals(original, stacks.get(target).lore);
     verify(stacks.get(target).meta, never()).setLore(anyList());
     verify(inventory, never()).setItem(anyInt(), any());
+    assertEquals(3, stacks.get(target).stoneLines);
+  }
+
+  @Test
+  void loreTheItemAlreadyHadDoesNotCountTowardsTheLineLimit() {
+    List<String> stats = List.of("Attack Damage: 7", "Attack Speed: 1.6", "Durability", "Tier");
+    ItemStack target = target("sword", 1, stats);
+    begin(Kind.LORE, 1, 7, target);
+    chat("Fireforged");
+    callbacks.getFirst().run();
+    assertEquals(5, stacks.get(target).lore.size());
+    assertEquals("§rFireforged", stacks.get(target).lore.getLast());
+    assertEquals(1, stacks.get(target).stoneLines);
+    verify(player).sendMessage("lore applied");
+    assertTrue(refunds.isEmpty());
+  }
+
+  @Test
+  void onlyStoneLinesCountTowardsTheLineLimit() {
+    ItemStack target = target("target", 1, null);
+    for (int line = 1; line <= 3; line++) {
+      timeouts.clear();
+      callbacks.clear();
+      begin(Kind.LORE, 1, 7, target);
+      chat("line " + line);
+      callbacks.getFirst().run();
+      assertEquals(line, stacks.get(target).stoneLines);
+    }
+    timeouts.clear();
+    callbacks.clear();
+    begin(Kind.LORE, 1, 7, target);
+    chat("line 4");
+    callbacks.getFirst().run();
+    assertRefunded(Kind.LORE, "line limit 3");
+    assertEquals(List.of("§rline 1", "§rline 2", "§rline 3"), stacks.get(target).lore);
   }
 
   @ParameterizedTest
@@ -586,10 +625,12 @@ class StoneListenerCoverageTest {
   @ValueSource(strings = {"clear", " CLEAR "})
   void clearRemovesAllLoreAndConsumesTheStone(String message) {
     ItemStack target = target("target", 1, List.of("one", "two"));
+    stacks.get(target).stoneLines = 2;
     begin(Kind.LORE, 1, 7, target);
     chat(message);
     callbacks.getFirst().run();
     assertNull(stacks.get(target).lore);
+    assertNull(stacks.get(target).stoneLines, "Clearing resets the stone line count");
     verify(inventory).setItem(7, target);
     verify(player).sendMessage("lore cleared");
     verify(timeouts.getFirst().task()).cancel();
@@ -801,6 +842,25 @@ class StoneListenerCoverageTest {
     data.meta = meta;
     when(item.getItemMeta()).thenReturn(meta);
     when(item.setItemMeta(meta)).thenReturn(true);
+    PersistentDataContainer container = mock(PersistentDataContainer.class);
+    when(meta.getPersistentDataContainer()).thenReturn(container);
+    when(container.getOrDefault(
+            eq(StoneListener.STONE_LINES_KEY), eq(PersistentDataType.INTEGER), any()))
+        .thenAnswer(call -> data.stoneLines == null ? call.getArgument(2) : data.stoneLines);
+    doAnswer(
+            call -> {
+              data.stoneLines = call.getArgument(2);
+              return null;
+            })
+        .when(container)
+        .set(eq(StoneListener.STONE_LINES_KEY), eq(PersistentDataType.INTEGER), any());
+    doAnswer(
+            call -> {
+              data.stoneLines = null;
+              return null;
+            })
+        .when(container)
+        .remove(StoneListener.STONE_LINES_KEY);
     when(meta.hasLore()).thenAnswer(call -> data.lore != null && !data.lore.isEmpty());
     when(meta.getLore()).thenAnswer(call -> data.lore == null ? null : new ArrayList<>(data.lore));
     doAnswer(

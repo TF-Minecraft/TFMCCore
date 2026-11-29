@@ -25,7 +25,7 @@ public final class LorestoneConfig {
     public static String itemMovedMessage = "&cThe target item moved. Stone refunded.";
     public static String emptyMessage = "&cText cannot be empty. Stone refunded.";
     public static String tooLongMessage = "&cMax &e%max%&c characters. Stone refunded.";
-    public static String tooManyLinesMessage = "&cThis item already has &e%max%&c lore lines. Stone refunded.";
+    public static String tooManyLinesMessage = "&cThis item already has &e%max%&c lorestone lines. Stone refunded.";
     public static String cannotApplyMessage = "&cYou can't use a stone on that item.";
     public static String stackedMessage = "&cUnstack the item first \u2014 stones apply to a single item.";
     public static String expiredMessage = "&7That prompt already ended.";
