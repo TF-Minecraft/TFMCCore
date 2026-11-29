@@ -15,7 +15,7 @@ settings:
     - "v.bedrock"
   max-length: 100            # Raw input chars, colour codes count
   prompt-timeout-seconds: 60
-  max-lore-lines: 10         # Max lore lines a single item can hold
+  max-lore-lines: 10         # Max lore lines stones can add to one item; its own lore does not count
 
 # Messages (& colour codes and &#RRGGBB hex, empty = don't send)
 messages:
@@ -32,7 +32,7 @@ messages:
   item-moved: "&cThe target item moved. Stone refunded."
   empty: "&cText cannot be empty. Stone refunded."
   too-long: "&cMax &e%max%&c characters. Stone refunded."
-  too-many-lines: "&cThis item already has &e%max%&c lore lines. Stone refunded."
+  too-many-lines: "&cThis item already has &e%max%&c lorestone lines. Stone refunded."
   cannot-apply: "&cYou can't use a stone on that item."
   stacked: "&cUnstack the item first — stones apply to a single item."
   expired: "&7That prompt already ended."
