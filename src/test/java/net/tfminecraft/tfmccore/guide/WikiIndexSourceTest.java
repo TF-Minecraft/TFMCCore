@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.net.InetAddress;
@@ -273,23 +272,51 @@ class WikiIndexSourceTest {
     }
 
     @Test
+    void aCopyThatCannotBeSavedIsTriedAgainAndTheIndexStillWorks() throws Exception {
+        Files.createDirectories(copy().resolve("in-the-way"));
+        source(limits(LONG, Duration.ofMillis(20))).start();
+        until(() -> asked.size() >= 3);
+        assertEquals(22, source.index().size());
+        assertEquals(List.of("ok null", "ok null", "ok null"), asked.subList(0, 3));
+
+        Files.delete(copy().resolve("in-the-way"));
+        until(() -> Files.isRegularFile(copy()));
+    }
+
+    @Test
+    void anotherAddressIsAskedForItsWholeIndex() throws Exception {
+        java.util.concurrent.atomic.AtomicReference<String> host = new java.util.concurrent.atomic.AtomicReference<>("localhost");
+        source = new WikiIndexSource(() -> "http://" + host.get() + ":" + website.getAddress().getPort() + "/search-index.json",
+                copy(), config, logger, limits(LONG, LONG));
+        source.start();
+        until(() -> Files.exists(copy()));
+        source.reload();
+        until(() -> asked.size() == 2);
+        host.set("127.0.0.1");
+        source.reload();
+        until(() -> asked.size() == 3);
+
+        assertEquals(List.of("ok null", "ok " + MADE, "ok null"), asked);
+    }
+
+    @Test
     void anIndexThatArrivesAfterClosingIsThrownAway() throws Exception {
         CountDownLatch building = new CountDownLatch(1);
-        Files.writeString(copy(), WikiIndexTest.json());
         source = new WikiIndexSource(() -> {
             building.countDown();
-            pause(5000);
+            com.google.common.util.concurrent.Uninterruptibles.awaitUninterruptibly(release);
+            Thread.interrupted();
             return "http://localhost:" + website.getAddress().getPort() + "/";
         }, copy(), config, logger, limits(LONG, LONG));
         source.start();
         assertTrue(building.await(20, TimeUnit.SECONDS));
-        WikiIndex before = source.index();
 
         source.close();
         release.countDown();
         Thread.sleep(300);
 
-        assertSame(before, source.index());
-        assertEquals(1, logged.size(), logged::toString);
+        assertNull(source.index());
+        assertFalse(Files.exists(copy()));
+        assertEquals(List.of(), logged);
     }
 }

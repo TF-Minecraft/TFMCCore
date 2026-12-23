@@ -83,14 +83,19 @@ record WikiQuestion(List<String> words, Form form) {
             case "where", "wheres" -> where(words, i, next, after);
             case "what", "whats" -> marked || i < 3 || asked(words, i) ? what(words, i, next, after) : null;
             case "way" -> i > 0 && Set.of("a", "any").contains(words.get(i - 1)) && Set.of("to", "of", "for", "i", "we", "you").contains(after)
-                    && (marked || words.subList(0, i).contains("there")) ? clause(words, next + 1, Form.OPEN) : null;
-            case "possible" -> after.equals("to") && (marked || words.subList(0, i).contains("is")) ? clause(words, next + 1, Form.OPEN) : null;
+                    && (marked || inverted(words, i, "there") || asked(words, i)) ? clause(words, next + 1, Form.OPEN) : null;
+            case "possible" -> after.equals("to") && (marked || inverted(words, i, "it") || asked(words, i)) ? clause(words, next + 1, Form.OPEN) : null;
             case "can" -> marked && i < 3 && can(words, next, after) ? clause(words, next + 1, Form.YES_NO) : null;
             case "do", "does" -> marked && i < 3 && ASKER.contains(after) && Set.of("need", "have").contains(word(words, next + 1))
                     && word(words, next + 2).equals("to") ? clause(words, next + 3, Form.YES_NO) : null;
             case "know" -> after.equals("if") && asked(words, i + 1) ? clause(words, next + 1, Form.STRICT) : null;
             default -> null;
         };
+    }
+
+    /** "is there a way" asks, "there is a way" tells. */
+    private static boolean inverted(List<String> words, int before, String subject) {
+        return words.subList(0, before).contains(subject) && words.subList(0, words.indexOf(subject)).contains("is");
     }
 
     /** "can you ..." asks somebody a favour; "can i ..." is a question unless it asks for something. */
@@ -123,6 +128,9 @@ record WikiQuestion(List<String> words, Form form) {
     }
 
     private static WikiQuestion where(List<String> words, int i, int next, String after) {
+        if (words.subList(i, words.size()).stream().anyMatch(OWNED::contains)) {
+            return null;
+        }
         if (AUXILIARY.contains(after)) {
             return byAsker(words, skipEmphasis(words, next + 1));
         }

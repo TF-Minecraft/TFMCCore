@@ -105,6 +105,7 @@ class WikiIndexTest {
             what are battle days                                  | /war#battles
             what do i need for a steel ingot                      | /materials/steel-ingot
             is there a way to breed horses                        | /animal-husbandry#breeding
+            i wonder if there is a way to breed horses            | /animal-husbandry#breeding
             is it possible to breed horses                        | /animal-husbandry#breeding
             can i breed horses?                                   | /animal-husbandry#breeding
             do i need to breed horses?                            | /animal-husbandry#breeding
@@ -132,7 +133,8 @@ class WikiIndexTest {
             "what is this", "what is my alias", "what is going on", "can you breed horses?", "can i have a windrider?", "can i breed horses",
             "do i need horses?", "what is your steel ingot", "how do i reset my profession?",
             "how do i arrow", "how do i use arrows", "how do i overview", "how do i zeppelins", "can i factions?", "what is love", "how do i make dragons",
-            "that is the way", "possible", "do you know if", "how to",
+            "that is the way", "possible", "it is possible to breed horses", "there is a way to breed horses", "is he sure it is a way to breed horses",
+            "where can i find your horse?", "where do i breed your horses", "do you know if", "how to",
             "how do i breed horses with a crucible"})
     void everythingElseGetsNothing(String line) {
         assertEquals("", wiki.answer(line).map(WikiIndex.Entry::path).orElse(""), line);

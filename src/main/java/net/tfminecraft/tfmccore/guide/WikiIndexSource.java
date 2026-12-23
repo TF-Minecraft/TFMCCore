@@ -40,8 +40,10 @@ final class WikiIndexSource implements AutoCloseable {
 
     private volatile WikiIndex index;
     private volatile boolean closed;
-    /** When the website says the loaded index was made; 0 asks for it in full. Worker thread only, as are the two below. */
+    /** When the website says the saved index was made; 0 asks for it in full. Worker thread only, as are the three below. */
     private long modified;
+    /** Where that index came from: a date from one website says nothing about another. */
+    private String origin;
     private boolean failing;
     private List<String> missing = List.of();
 
@@ -98,7 +100,9 @@ final class WikiIndexSource implements AutoCloseable {
     private void readCopy() {
         try {
             if (Files.isRegularFile(copy) && Files.size(copy) <= limits.maxBytes) {
-                use(Files.readAllBytes(copy), Files.getLastModifiedTime(copy).toMillis());
+                use(Files.readAllBytes(copy));
+                modified = Files.getLastModifiedTime(copy).toMillis();
+                origin = origin == null ? address.get() : origin;
             }
         } catch (IOException | RuntimeException unreadable) {
             logger.warning("The saved wiki search index cannot be used: " + unreadable);
@@ -121,14 +125,15 @@ final class WikiIndexSource implements AutoCloseable {
     }
 
     private void download() throws IOException {
-        HttpURLConnection connection = (HttpURLConnection) URI.create(address.get()).toURL().openConnection();
+        String from = address.get();
+        HttpURLConnection connection = (HttpURLConnection) URI.create(from).toURL().openConnection();
         try {
             connection.setConnectTimeout(limits.waitMillis);
             connection.setReadTimeout(limits.waitMillis);
             connection.setInstanceFollowRedirects(false);
             connection.setUseCaches(false);
             connection.setRequestProperty("User-Agent", "TFMCCore");
-            connection.setIfModifiedSince(modified);
+            connection.setIfModifiedSince(from.equals(origin) ? modified : 0);
             int status = connection.getResponseCode();
             if (status == HttpURLConnection.HTTP_NOT_MODIFIED && index != null) {
                 return;
@@ -137,8 +142,13 @@ final class WikiIndexSource implements AutoCloseable {
                 throw new IOException("HTTP " + status);
             }
             byte[] json = body(connection);
-            use(json, connection.getLastModified());
-            save(json);
+            use(json);
+            if (!closed) {
+                save(json, connection.getLastModified());
+                // Only now, so a copy that could not be saved is downloaded again
+                modified = connection.getLastModified();
+                origin = from;
+            }
         } finally {
             connection.disconnect();
         }
@@ -162,7 +172,7 @@ final class WikiIndexSource implements AutoCloseable {
         return body.toByteArray();
     }
 
-    private void use(byte[] json, long madeAt) throws IOException {
+    private void use(byte[] json) throws IOException {
         GuideSearchConfig.Settings settings = config.settings();
         WikiIndex built = WikiIndex.read(new InputStreamReader(new ByteArrayInputStream(json), StandardCharsets.UTF_8),
                 settings.keywords(), settings.unanswered());
@@ -170,7 +180,6 @@ final class WikiIndexSource implements AutoCloseable {
             return;
         }
         index = built;
-        modified = madeAt;
         logger.info("Wiki search index ready: " + built.size() + " sections.");
         List<String> gone = built.missing(settings.keywords().keySet());
         if (!gone.isEmpty() && !gone.equals(missing)) {
@@ -179,10 +188,10 @@ final class WikiIndexSource implements AutoCloseable {
         missing = gone;
     }
 
-    private void save(byte[] json) throws IOException {
+    private void save(byte[] json, long madeAt) throws IOException {
         Path written = copy.resolveSibling(copy.getFileName() + ".tmp");
         Files.write(written, json);
-        Files.setLastModifiedTime(written, FileTime.fromMillis(modified));
+        Files.setLastModifiedTime(written, FileTime.fromMillis(madeAt));
         Files.move(written, copy, StandardCopyOption.REPLACE_EXISTING);
     }
 }

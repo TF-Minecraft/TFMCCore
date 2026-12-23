@@ -47,7 +47,7 @@ final class WikiWords {
             just keep kind kinda know last later learn let like lil lmao lmfao lol long lot made make
             making man manually many may maybe me mean mechanic mechanics minecraft more most much must
             my name need needed new next nice no normal normally not now nvm obtain of off oh ok okay
-            omg on once one ones only open or other our out over own part people person place please
+            omg on once one ones only open or other ou our out over own part people person place please
             pls plugin plz possible ppl properly put question quick quicker quickly rather real really
             regular restore right rn same say see server set should show simple so sob some somebody
             someone someones something somewhere sorry sort special specific spend start still stuff
