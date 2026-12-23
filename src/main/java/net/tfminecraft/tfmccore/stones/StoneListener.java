@@ -7,9 +7,9 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 import org.bukkit.GameMode;
-import org.bukkit.NamespacedKey;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.player.AsyncPlayerChatEvent;
@@ -17,13 +17,13 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.inventory.meta.ItemMeta;
-import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.scheduler.BukkitTask;
 
 import net.tfminecraft.tfmccore.TFMCCore;
 import net.tfminecraft.tfmccore.stones.StoneItems.Kind;
 import net.tfminecraft.tfmccore.util.TextUtil;
+import net.tfminecraft.tlibs.event.MMOItemRebuildEvent;
 
 // ====================================
 // Drives the whole stone flow: click a stone onto an item, type the text in
@@ -40,10 +40,6 @@ public class StoneListener implements Listener {
 
     // Read from the async chat thread, written from the main thread only.
     private final Map<UUID, Pending> pending = new ConcurrentHashMap<>();
-
-    // Counts the lore lines stones have added, so the cap ignores lore the item already
-    // had (MMOItems stat lines on weapons and armour).
-    static final NamespacedKey STONE_LINES_KEY = new NamespacedKey("tfmccore", "lorestone_lines");
 
     private final StoneItems items;
 
@@ -155,6 +151,18 @@ public class StoneListener implements Listener {
         abort(event.getPlayer(), null);
     }
 
+    // Fired by TLibs a tick after a gem goes in or comes out. Last, so the lines other plugins
+    // write on the rebuilt item stay above the stone lines.
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onRebuild(MMOItemRebuildEvent event) {
+        ItemStack rebuilt = event.getNewItem();
+        if (event.getOldItem() == null || rebuilt == null) {
+            return;
+        }
+        StoneLines.carryOver(event.getOldItem(), rebuilt);
+        event.setNewItem(rebuilt);
+    }
+
     // Main thread: the palette's click runs /tcore stones colour <colour>, which lands here.
     public void chooseColour(Player player, String input) {
         Pending pd = pending.get(player.getUniqueId());
@@ -263,21 +271,20 @@ public class StoneListener implements Listener {
                 return;
             }
             meta.setLore(null);
-            meta.getPersistentDataContainer().remove(STONE_LINES_KEY);
+            meta.getPersistentDataContainer().remove(StoneLines.KEY);
             applied = LorestoneConfig.clearedLoreMessage;
         } else if (pd.kind() == Kind.LORE) {
             List<String> lore = meta.hasLore() ? new ArrayList<>(meta.getLore()) : new ArrayList<>();
             lore.replaceAll(l -> l.startsWith("§r") ? l : "§r" + l);
             int maxLines = LorestoneConfig.maxLoreLines;
-            PersistentDataContainer data = meta.getPersistentDataContainer();
-            int stoneLines = data.getOrDefault(STONE_LINES_KEY, PersistentDataType.INTEGER, 0);
+            int stoneLines = StoneLines.count(current);
             if (stoneLines >= maxLines) {
                 refund(player, pd, LorestoneConfig.tooManyLinesMessage, "%max%", String.valueOf(maxLines));
                 return;
             }
             lore.add(formatted);
             meta.setLore(lore);
-            data.set(STONE_LINES_KEY, PersistentDataType.INTEGER, stoneLines + 1);
+            meta.getPersistentDataContainer().set(StoneLines.KEY, PersistentDataType.INTEGER, stoneLines + 1);
             applied = LorestoneConfig.appliedLoreMessage;
         } else {
             meta.setDisplayName(formatted);

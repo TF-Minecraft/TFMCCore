@@ -22,8 +22,11 @@ import java.util.logging.Logger;
 import net.tfminecraft.tfmccore.TFMCCore;
 import net.tfminecraft.tfmccore.stones.StoneItems.Kind;
 import net.tfminecraft.tlibs.TLibs;
+import net.tfminecraft.tlibs.event.MMOItemRebuildEvent;
+import net.tfminecraft.tlibs.event.MMOItemRebuildEvent.RebuildReason;
 import net.tfminecraft.tlibs.objects.api.ItemAPI;
 import net.tfminecraft.tlibs.objects.api.subapi.ItemChecker;
+import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Material;
 import org.bukkit.Server;
@@ -39,6 +42,7 @@ import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.plugin.PluginManager;
 import org.bukkit.scheduler.BukkitScheduler;
 import org.bukkit.scheduler.BukkitTask;
 import org.junit.jupiter.api.AfterEach;
@@ -94,6 +98,7 @@ class StoneListenerCoverageTest {
   private StoneListener listener;
   private MockedStatic<TFMCCore> core;
   private MockedStatic<TLibs> tlibs;
+  private MockedStatic<Bukkit> bukkit;
 
   @BeforeEach
   void setup() throws Exception {
@@ -199,11 +204,14 @@ class StoneListenerCoverageTest {
             });
     tlibs = mockStatic(TLibs.class);
     tlibs.when(TLibs::getItemAPI).thenReturn(api);
+    bukkit = mockStatic(Bukkit.class);
+    bukkit.when(Bukkit::getPluginManager).thenReturn(mock(PluginManager.class));
     listener = new StoneListener(new StoneItems());
   }
 
   @AfterEach
   void cleanup() throws Exception {
+    bukkit.close();
     tlibs.close();
     core.close();
     for (Map.Entry<Field, Object> entry : originalConfig.entrySet())
@@ -475,6 +483,33 @@ class StoneListenerCoverageTest {
     assertEquals(1, stacks.get(target).stoneLines);
     verify(player).sendMessage("lore applied");
     assertTrue(refunds.isEmpty());
+  }
+
+  @Test
+  void aCountWithoutItsLinesDoesNotUseUpTheLimit() {
+    ItemStack target = target("target", 1, List.of("one"));
+    stacks.get(target).stoneLines = 3;
+    begin(Kind.LORE, 1, 7, target);
+    chat("two");
+    callbacks.getFirst().run();
+    assertEquals(List.of("§rone", "§rtwo"), stacks.get(target).lore);
+    assertEquals(2, stacks.get(target).stoneLines);
+    assertTrue(refunds.isEmpty());
+  }
+
+  @Test
+  void aRebuildCarriesTheStoneTextOver() {
+    ItemStack old = target("sword", 1, List.of("stat", "engraved"));
+    ItemStack rebuilt = target("sword", 1, List.of("stat"));
+    MMOItemRebuildEvent event = new MMOItemRebuildEvent(player, old, rebuilt, RebuildReason.GEM_UNSOCKET);
+    try (MockedStatic<StoneLines> lines = mockStatic(StoneLines.class)) {
+      listener.onRebuild(event);
+      listener.onRebuild(new MMOItemRebuildEvent(player, null, rebuilt, RebuildReason.GEM_APPLY));
+      listener.onRebuild(new MMOItemRebuildEvent(player, old, null, RebuildReason.GEM_APPLY));
+      lines.verify(() -> StoneLines.carryOver(old, rebuilt));
+      lines.verifyNoMoreInteractions();
+    }
+    assertSame(rebuilt, event.getNewItem());
   }
 
   @Test
@@ -845,7 +880,7 @@ class StoneListenerCoverageTest {
     PersistentDataContainer container = mock(PersistentDataContainer.class);
     when(meta.getPersistentDataContainer()).thenReturn(container);
     when(container.getOrDefault(
-            eq(StoneListener.STONE_LINES_KEY), eq(PersistentDataType.INTEGER), any()))
+            eq(StoneLines.KEY), eq(PersistentDataType.INTEGER), any()))
         .thenAnswer(call -> data.stoneLines == null ? call.getArgument(2) : data.stoneLines);
     doAnswer(
             call -> {
@@ -853,14 +888,14 @@ class StoneListenerCoverageTest {
               return null;
             })
         .when(container)
-        .set(eq(StoneListener.STONE_LINES_KEY), eq(PersistentDataType.INTEGER), any());
+        .set(eq(StoneLines.KEY), eq(PersistentDataType.INTEGER), any());
     doAnswer(
             call -> {
               data.stoneLines = null;
               return null;
             })
         .when(container)
-        .remove(StoneListener.STONE_LINES_KEY);
+        .remove(StoneLines.KEY);
     when(meta.hasLore()).thenAnswer(call -> data.lore != null && !data.lore.isEmpty());
     when(meta.getLore()).thenAnswer(call -> data.lore == null ? null : new ArrayList<>(data.lore));
     doAnswer(
