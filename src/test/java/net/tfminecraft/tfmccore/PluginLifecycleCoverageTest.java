@@ -57,6 +57,9 @@ import net.tfminecraft.tfmccore.stones.LorestoneConfigLoader;
 import net.tfminecraft.tfmccore.books.BookCopyUnblocker;
 import net.tfminecraft.tfmccore.books.BookGlintStamper;
 import net.tfminecraft.tfmccore.stones.StoneItems;
+import net.tfminecraft.tfmccore.guide.GuideChatListener;
+import net.tfminecraft.tfmccore.guide.GuideHelpopListener;
+import net.tfminecraft.tfmccore.guide.GuideSearch;
 import net.tfminecraft.tfmccore.stones.StoneListener;
 import net.tfminecraft.tfmccore.testsupport.TestRegistryAccess;
 import net.tfminecraft.tfmccore.tfmc.TfmcCommand;
@@ -112,7 +115,8 @@ class PluginLifecycleCoverageTest {
           "animal-whistle-config.yml",
           "lorestones-config.yml",
           "tfmc.yml",
-          "guide.yml");
+          "guide.yml",
+          "guide-search.yml");
   @TempDir Path directory;
 
   @BeforeAll
@@ -297,7 +301,12 @@ class PluginLifecycleCoverageTest {
       verify(rig.coreCommand).setTabCompleter(rig.tabCompletion);
       verify(rig.silentCommand).setExecutor(any(SilentPermissionCommand.class));
       verify(rig.silentCommand).setTabCompleter(any(SilentPermissionCommand.class));
-      assertEquals(12, rig.listeners.size());
+      assertEquals(13, rig.listeners.size());
+      assertTrue(rig.listeners.stream().anyMatch(GuideHelpopListener.class::isInstance));
+      GuideSearch guideSearch = rig.guideSearches.constructed().getFirst();
+      verify(guideSearch).start();
+      assertTrue(rig.plugin.reloadGuideConfig());
+      verify(guideSearch).reload();
       assertTrue(rig.listeners.stream().anyMatch(net.tfminecraft.tfmccore.movement.SoulSandStride.class::isInstance));
       assertTrue(rig.listeners.stream().anyMatch(BookCopyUnblocker.class::isInstance));
       assertTrue(rig.listeners.stream().anyMatch(BookGlintStamper.class::isInstance));
@@ -349,8 +358,20 @@ class PluginLifecycleCoverageTest {
 
       rig.plugin.onDisable();
 
+      verify(guideSearch).close();
       verify(rig.commands.constructed().getFirst()).shutdown();
       verify(rig.stones.constructed().getFirst()).refundAll();
+    }
+  }
+
+  @Test
+  void chatIsReadForGuideHintsOnlyWithRpCharacters() throws Exception {
+    try (Rig rig = new Rig()) {
+      when(rig.manager.isPluginEnabled("RPCharacters")).thenReturn(true);
+
+      rig.plugin.onEnable();
+
+      assertTrue(rig.listeners.stream().anyMatch(GuideChatListener.class::isInstance));
     }
   }
 
@@ -737,6 +758,7 @@ class PluginLifecycleCoverageTest {
     final MockedConstruction<WhistleListener> whistles;
     final MockedConstruction<StoneListener> stones;
     final MockedConstruction<TfmcCommand> commands;
+    final MockedConstruction<GuideSearch> guideSearches;
     final List<AutoCloseable> opened = new ArrayList<>();
     boolean closed;
     LifecycleEventHandler<ReloadableRegistrarEvent<Commands>> commandHandler;
@@ -810,6 +832,7 @@ class PluginLifecycleCoverageTest {
         setField(plugin, "factionsStatConfig", factions);
         setField(plugin, "tfmcConfig", tfmc);
         setField(plugin, "guideConfig", new net.tfminecraft.tfmccore.guide.GuideConfig());
+        setField(plugin, "guideSearchConfig", new net.tfminecraft.tfmccore.guide.GuideSearchConfig());
         setField(plugin, "coreManager", mock(CoreManager.class));
         setField(plugin, "dropManager", mock(DropManager.class));
         setField(plugin, "stationManager", mock(StationManager.class));
@@ -827,6 +850,7 @@ class PluginLifecycleCoverageTest {
         xaero = track(mockStatic(XaeroFairPlayListener.class));
         itemsAdder = track(mockStatic(ItemsAdder.class));
         whistles = track(mockConstruction(WhistleListener.class));
+        guideSearches = track(mockConstruction(GuideSearch.class));
         stones =
             track(
                 mockConstruction(

@@ -1,6 +1,7 @@
 package net.tfminecraft.tfmccore.guide;
 
 import java.util.Locale;
+import java.util.function.BiPredicate;
 
 import org.bukkit.command.CommandSender;
 
@@ -20,8 +21,8 @@ import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
 
 /**
- * /guide lists the Gameplay Guide topics as clickable links, and /guide &lt;topic&gt; links one
- * page or section. It only posts links: the guide itself lives on the website.
+ * /guide lists the Gameplay Guide topics as clickable links, /guide &lt;topic&gt; links one page or
+ * section, and /guide with any other words searches the guide. It only posts links: the guide itself lives on the website.
  */
 public final class GuideCommand {
 
@@ -32,9 +33,12 @@ public final class GuideCommand {
     private static final MiniMessage MINI = MiniMessage.miniMessage();
 
     private final GuideConfig config;
+    private final BiPredicate<CommandSender, String> search;
 
-    public GuideCommand(GuideConfig config) {
+    /** @param search sends what the guide has on some words, or returns false when it cannot search now */
+    public GuideCommand(GuideConfig config, BiPredicate<CommandSender, String> search) {
         this.config = config;
+        this.search = search;
     }
 
     public LiteralCommandNode<CommandSourceStack> build() {
@@ -45,7 +49,7 @@ public final class GuideCommand {
                     return Command.SINGLE_SUCCESS;
                 })
                 .then(Commands.argument("topic", StringArgumentType.greedyString())
-                        // Greedy, so a typo such as "war battles" gets the unknown-topic list, not a syntax error.
+                        // Greedy, so several words such as "war battles" are searched for, not a syntax error.
                         // Read on every request, so topics added by /tcore reload guide are offered at once
                         .suggests(topics())
                         .executes(context -> show(context.getSource().getSender(),
@@ -65,10 +69,13 @@ public final class GuideCommand {
         }
     }
 
-    /** One line linking the topic; an unknown topic gets a short error and the list. */
+    /** One line linking the topic. Other words are searched for; without a search they get a short error and the list. */
     int show(CommandSender sender, String typed) {
         var topic = config.topic(typed);
         if (topic.isEmpty()) {
+            if (search.test(sender, typed)) {
+                return Command.SINGLE_SUCCESS;
+            }
             send(sender, "unknown", Placeholder.unparsed("topic", typed));
             list(sender);
             return 0;

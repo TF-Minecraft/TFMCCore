@@ -22,8 +22,12 @@ import net.tfminecraft.tfmccore.commands.CoreCommands;
 import net.tfminecraft.tfmccore.commands.CoreTabCompletion;
 import net.tfminecraft.tfmccore.commands.SilentPermissionCommand;
 import net.tfminecraft.tfmccore.golem.GolemListener;
+import net.tfminecraft.tfmccore.guide.GuideChatListener;
 import net.tfminecraft.tfmccore.guide.GuideCommand;
 import net.tfminecraft.tfmccore.guide.GuideConfig;
+import net.tfminecraft.tfmccore.guide.GuideHelpopListener;
+import net.tfminecraft.tfmccore.guide.GuideSearch;
+import net.tfminecraft.tfmccore.guide.GuideSearchConfig;
 import net.tfminecraft.tfmccore.health.MaxHealthRounder;
 import net.tfminecraft.tfmccore.health.WoundedHealing;
 import net.tfminecraft.tfmccore.indicators.RealDamageIndicators;
@@ -74,6 +78,8 @@ public class TFMCCore extends JavaPlugin{
     private final FactionsStatConfig factionsStatConfig = new FactionsStatConfig();
     private final TfmcConfig tfmcConfig = new TfmcConfig();
     private final GuideConfig guideConfig = new GuideConfig();
+    private final GuideSearchConfig guideSearchConfig = new GuideSearchConfig();
+    private GuideSearch guideSearch;
     private TfmcCommand tfmcCommand;
 
     private final CoreManager coreManager = new CoreManager();
@@ -161,7 +167,17 @@ public class TFMCCore extends JavaPlugin{
         SilentPermissionCommand silentPermission = new SilentPermissionCommand();
         getCommand("silentpermission").setExecutor(silentPermission);
         getCommand("silentpermission").setTabCompleter(silentPermission);
+        startGuideSearch();
         registerTfmcCommand();
+    }
+
+    private void startGuideSearch() {
+        guideSearch = new GuideSearch(this, guideConfig, guideSearchConfig);
+        guideSearch.start();
+        getServer().getPluginManager().registerEvents(new GuideHelpopListener(guideSearch), this);
+        if (getServer().getPluginManager().isPluginEnabled("RPCharacters")) {
+            getServer().getPluginManager().registerEvents(new GuideChatListener(guideSearch), this);
+        }
     }
 
     private void registerTfmcCommand() {
@@ -182,7 +198,7 @@ public class TFMCCore extends JavaPlugin{
         TfmcCommand tfmc = tfmcCommand = new TfmcCommand(tfmcConfig, cooldowns, new BukkitTfmcActions(this),
                 Clock.systemDefaultZone(), new Random(), task -> getServer().getScheduler().runTask(this, task),
                 new TfmcCreditsRoster(new File(getDataFolder(), "credits-roster.yml")));
-        GuideCommand guide = new GuideCommand(guideConfig);
+        GuideCommand guide = new GuideCommand(guideConfig, guideSearch::search);
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> {
             event.registrar().register(tfmc.build(), "TFMC player commands");
             event.registrar().register(guide.build(), GuideCommand.DESCRIPTION);
@@ -207,6 +223,7 @@ public class TFMCCore extends JavaPlugin{
 
     @Override
     public void onDisable() {
+        if (guideSearch != null) guideSearch.close();
         if (tfmcCommand != null) tfmcCommand.shutdown();
         if (requiredPacks != null) requiredPacks.close();
         if (multipartPacks != null) multipartPacks.close();
@@ -270,7 +287,10 @@ public class TFMCCore extends JavaPlugin{
 
     /** Topics are read on every use, so a reload needs no command tree resend. */
     public boolean reloadGuideConfig() {
-        return guideConfig.load(new File(getDataFolder(), "guide.yml"));
+        boolean ok = guideConfig.load(new File(getDataFolder(), "guide.yml"));
+        ok &= guideSearchConfig.load(new File(getDataFolder(), "guide-search.yml"));
+        if (guideSearch != null) guideSearch.reload();
+        return ok;
     }
 
     public boolean reloadAll() {
@@ -399,7 +419,8 @@ public class TFMCCore extends JavaPlugin{
                 "animal-whistle-config.yml",
                 "lorestones-config.yml",
                 "tfmc.yml",
-                "guide.yml"
+                "guide.yml",
+                "guide-search.yml"
         };
 
         for (String s : files) {

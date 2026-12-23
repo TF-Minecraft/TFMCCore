@@ -12,7 +12,8 @@ These features give other TF-Minecraft plugins common building blocks while also
 - **Animal whistles** — highlight nearby supported animals to help players locate them.
 - **Shared gameplay rules** — custom drop handling and station interactions connect everyday world actions to server content.
 - **Player utilities** — shared player commands and resource-pack delivery support everyday server use.
-- **Gameplay Guide links** — `/guide` lists the website Gameplay Guide topics as clickable links (hover shows what each covers), and `/guide <topic>` links one page or section. Topics, the base URL and messages live in `guide.yml` (`/tcore reload guide`); everyone has `tfmccore.guide`.
+- **Gameplay Guide links** — `/guide` lists the website Gameplay Guide topics as clickable links (hover shows what each covers), and `/guide <topic>` links one page or section. Any other words search the wiki and link up to three sections. Topics, the base URL and messages live in `guide.yml` (`/tcore reload guide`); everyone has `tfmccore.guide`.
+- **Guide hints** — a player who asks something the wiki answers in a listed chat channel or `/helpop` privately gets a link to that section. The wiki's `search-index.json` is downloaded in the background, kept in `wiki-search-index.json` for when the website is down, and searched off the server thread. The switch, channels, messages and the words players use for each section live in `guide-search.yml` (`/tcore reload guide`).
 - **Resource-pack texture guard** — warns the console and staff when the ItemsAdder pack holds a texture over 16384 px, which stops the whole pack loading on most Intel graphics.
 - **Required pack on join** — opt-in (`resource-pack.require-on-join`); sends the pack as required and publishes `tfmccore:required-pack` player metadata (`loading`, `ready`, `failed`) for RPCharacters. Staff retry a failed load with `/tcore packretry <player>`.
 - **Book appearance** — optionally hides the default glint on signed books by storing a glint override on the books (`hide-book-glint`).
@@ -38,7 +39,7 @@ mvn -B --no-transfer-progress clean verify
 ```
 
 JUnit 5 and Mockito tests cover drops, statistics storage, stone and whistle
-configuration, player commands (including `/guide`), signed-book appearance, the Xaero fair-play listener
+configuration, player commands (including `/guide` and guide hints), signed-book appearance, the Xaero fair-play listener
 and resource-pack compaction and delivery, with server and plugin APIs mocked.
 Surefire writes test results to `target/surefire-reports/`. CI runs verification
 on pushes and pull requests to `main` and uploads those reports;

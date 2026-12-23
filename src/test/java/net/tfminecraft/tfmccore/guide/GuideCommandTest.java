@@ -38,12 +38,18 @@ class GuideCommandTest {
     private CommandDispatcher<CommandSourceStack> dispatcher;
     private Player player;
     private boolean allowed = true;
+    /** Words the guide search was asked for; it answers only while searching is true. */
+    private final List<String> searched = new ArrayList<>();
+    private boolean searching;
 
     @BeforeEach
     void setUp() throws Exception {
         config = GuideConfigTest.bundled();
         dispatcher = new CommandDispatcher<>();
-        dispatcher.getRoot().addChild(new GuideCommand(config).build());
+        dispatcher.getRoot().addChild(new GuideCommand(config, (sender, words) -> {
+            searched.add(words);
+            return searching;
+        }).build());
         player = mock(Player.class);
         when(player.hasPermission(anyString())).thenAnswer(call -> allowed && call.getArgument(0).equals("tfmccore.guide"));
         capture(player);
@@ -77,7 +83,19 @@ class GuideCommandTest {
     }
 
     @Test
-    void anUnknownTopicGetsAShortErrorAndTheList() throws Exception {
+    void otherWordsAreSearchedForAndTopicsAreNot() throws Exception {
+        searching = true;
+
+        assertEquals(1, run("guide how do i Tame dragons"));
+        assertTrue(messages.isEmpty(), "The search sends its own answer");
+        assertEquals(1, run("guide war"));
+
+        assertEquals(List.of("how do i Tame dragons"), searched);
+        assertEquals(1, messages.size());
+    }
+
+    @Test
+    void whileTheSearchIsOffAnUnknownTopicGetsAShortErrorAndTheList() throws Exception {
         assertEquals(0, run("guide dragons"));
 
         assertEquals("There is no guide topic called dragons.", plain(messages.get(0)));
@@ -143,7 +161,7 @@ class GuideCommandTest {
     }
 
     /** Every distinct click event in the line, in order. */
-    private static List<ClickEvent> clicks(Component component) {
+    static List<ClickEvent> clicks(Component component) {
         List<ClickEvent> found = new ArrayList<>();
         walk(component, part -> {
             ClickEvent click = part.clickEvent();
@@ -155,7 +173,7 @@ class GuideCommandTest {
     }
 
     /** The plain text of every distinct hover in the line, in order. */
-    private static List<String> hovers(Component component) {
+    static List<String> hovers(Component component) {
         List<String> found = new ArrayList<>();
         walk(component, part -> {
             HoverEvent<?> hover = part.hoverEvent();

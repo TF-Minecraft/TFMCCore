@@ -30,5 +30,5 @@ permissions:
     description: Use lorestones and namestones on items
     default: true
   tfmccore.guide:
-    description: Use /guide to get links to the Gameplay Guide on the website
+    description: Use /guide and get hints with links to the Gameplay Guide on the website
     default: true
