@@ -107,6 +107,8 @@ class WikiIndexTest {
             is there a way to breed horses                        | /animal-husbandry#breeding
             anyone know a way to breed horses                     | /animal-husbandry#breeding
             can someone explain how to breed horses               | /animal-husbandry#breeding
+            is there anyone that can explain how to breed horses? | /animal-husbandry#breeding
+            explain how to breed horses                           | /animal-husbandry#breeding
             i wonder if there is a way to breed horses            | /animal-husbandry#breeding
             is it possible to breed horses                        | /animal-husbandry#breeding
             can i breed horses?                                   | /animal-husbandry#breeding

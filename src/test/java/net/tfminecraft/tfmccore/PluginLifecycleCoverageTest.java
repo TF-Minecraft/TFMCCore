@@ -303,6 +303,7 @@ class PluginLifecycleCoverageTest {
       verify(rig.silentCommand).setTabCompleter(any(SilentPermissionCommand.class));
       assertEquals(13, rig.listeners.size());
       assertTrue(rig.listeners.stream().anyMatch(GuideHelpopListener.class::isInstance));
+      assertFalse(rig.listeners.stream().anyMatch(GuideChatListener.class::isInstance));
       GuideSearch guideSearch = rig.guideSearches.constructed().getFirst();
       verify(guideSearch).start();
       assertTrue(rig.plugin.reloadGuideConfig());
@@ -365,9 +366,10 @@ class PluginLifecycleCoverageTest {
   }
 
   @Test
-  void chatIsReadForGuideHintsOnlyWithRpCharacters() throws Exception {
+  void chatIsReadForGuideHintsWhenRpCharactersIsInstalledButNotEnabledYet() throws Exception {
     try (Rig rig = new Rig()) {
-      when(rig.manager.isPluginEnabled("RPCharacters")).thenReturn(true);
+      Plugin rpCharacters = mock(Plugin.class);
+      when(rig.manager.getPlugin("RPCharacters")).thenReturn(rpCharacters);
 
       rig.plugin.onEnable();
 

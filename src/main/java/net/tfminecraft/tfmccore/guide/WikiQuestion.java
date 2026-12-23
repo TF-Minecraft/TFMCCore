@@ -161,7 +161,7 @@ record WikiQuestion(List<String> words, Form form) {
             List<String> lead = before.subList(0, at);
             if (OPEN_LEADS.contains(word)) {
                 // "let me explain how ..." offers an answer
-                return !hasOther(lead) && !(word.equals("explain") && !lead.isEmpty() && Set.of("me", "i", "ill", "can", "will").contains(lead.getLast()));
+                return !hasOther(lead) && !(word.equals("explain") && offered(lead));
             }
             if (TELLING.contains(word)) {
                 return at + 1 < before.size() && Set.of("me", "us").contains(before.get(at + 1)) && !lead.contains("will");
@@ -174,6 +174,13 @@ record WikiQuestion(List<String> words, Form form) {
             }
         }
         return false;
+    }
+
+    /** "let me explain", "i can explain" and the like. */
+    private static boolean offered(List<String> lead) {
+        int last = lead.size() - 1;
+        int speaker = last > 0 && Set.of("can", "will").contains(lead.get(last)) ? last - 1 : last;
+        return speaker >= 0 && Set.of("me", "i", "ill").contains(lead.get(speaker));
     }
 
     private static boolean hasOther(List<String> lead) {

@@ -175,7 +175,8 @@ public class TFMCCore extends JavaPlugin{
         guideSearch = new GuideSearch(this, guideConfig, guideSearchConfig);
         guideSearch.start();
         getServer().getPluginManager().registerEvents(new GuideHelpopListener(guideSearch), this);
-        if (getServer().getPluginManager().isPluginEnabled("RPCharacters")) {
+        // Installed, not enabled: the server enables RPCharacters after this plugin
+        if (getServer().getPluginManager().getPlugin("RPCharacters") != null) {
             getServer().getPluginManager().registerEvents(new GuideChatListener(guideSearch), this);
         }
     }
