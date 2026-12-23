@@ -8,6 +8,7 @@ import io.lumine.mythic.lib.api.item.NBTItem;
 import java.util.ArrayList;
 import java.util.List;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.inventory.ItemStack;
@@ -27,11 +28,17 @@ import org.mockito.MockedStatic;
 class StoneLinesTest {
   private static final List<String> BUILT = List.of("§7Longbow", "§fDamage: 5", "§fDurability: 90 / 100");
 
+  private static final String BUILT_JSON = new Gson().toJson(BUILT);
+  private static final LegacyComponentSerializer LEGACY =
+      LegacyComponentSerializer.builder().character('§').hexColors()
+          .useUnusualXRepeatedCharacterHexFormat().build();
+
   /** Name, lore and stone count of one mocked item. */
   private static final class Look {
     Component name;
     List<Component> lore;
     Integer count;
+    String text;
     final ItemStack item = mock(ItemStack.class);
     final ItemMeta meta = mock(ItemMeta.class);
   }
@@ -57,99 +64,142 @@ class StoneLinesTest {
 
   @Test
   void aRebuiltItemGetsItsNameAndStoneLinesBack() {
-    Look old = look(with(BUILT, "§cFor the king", "§6Second"), 2, new Gson().toJson(BUILT));
+    Look old = look(with(BUILT, "§cFor the king", "§x§f§f§8§8§0§0Second"), null);
+    old.text = "§r§cFor the king\n§r§x§f§f§8§8§0§0Second";
     old.name = Component.text("Old Betsy");
-    Look rebuilt = look(List.of("§7Longbow", "§fDamage: 3", "§fDurability: 90 / 100"), 2, null);
+    List<String> now = List.of("§7Longbow", "§fDamage: 3", "§fDurability: 90 / 100");
+    Look rebuilt = look(now, 2);
     rebuilt.name = Component.text("Longbow");
 
-    StoneLines.carryOver(old.item, rebuilt.item);
+    StoneLines.carryOver(old.item, rebuilt.item, true);
 
     assertEquals(old.name, rebuilt.name);
-    assertEquals(
-        List.of("§7Longbow", "§fDamage: 3", "§fDurability: 90 / 100", "§cFor the king", "§6Second"),
-        text(rebuilt));
-    assertEquals(2, rebuilt.count);
+    assertEquals(with(now, "§cFor the king", "§x§f§f§8§8§0§0Second"), text(rebuilt));
+    assertEquals(TextDecoration.State.FALSE, rebuilt.lore.getLast().decoration(TextDecoration.ITALIC));
+    assertEquals(old.text, rebuilt.text);
+    assertNull(rebuilt.count, "The text replaces the bare count");
     verify(rebuilt.item).setItemMeta(rebuilt.meta);
   }
 
   @Test
-  void linesLostInAnEarlierRebuildAreNotReplacedByStatLines() {
-    Look old = look(BUILT, 1, new Gson().toJson(BUILT));
-    Look rebuilt = look(BUILT, 1, null);
+  void linesAreFoundBelowAndAboveOtherPluginsText() {
+    Look staff = look(with(BUILT, "§6Mine", "§7Resonance", "§7Aura"), null);
+    staff.text = "§r§6Mine";
+    assertEquals(List.of("§r§6Mine"), StoneLines.of(staff.item));
+  }
 
-    StoneLines.carryOver(old.item, rebuilt.item);
+  @Test
+  void linesThatAreGoneAreNotBroughtBack() {
+    Look old = look(BUILT, 1);
+    old.text = "§rGone";
+    Look rebuilt = look(BUILT, 1);
+    rebuilt.text = old.text;
+
+    StoneLines.carryOver(old.item, rebuilt.item, true);
 
     assertEquals(BUILT, text(rebuilt));
-    assertNull(rebuilt.count, "The stale count goes too");
+    assertNull(rebuilt.text);
+    assertNull(rebuilt.count);
     verify(rebuilt.meta, never()).displayName(any());
   }
 
   @Test
-  void aLineAddedAfterALossIsTheOnlyOneKept() {
-    assertEquals(1, count(with(BUILT, "New line"), 3, new Gson().toJson(BUILT)));
+  void aLineLikeAStatLineIsKept() {
+    Look old = look(with(BUILT, "§cDurability: 90 / 100"), null);
+    old.text = "§r§cDurability: 90 / 100";
+    Look rebuilt = look(BUILT, null);
+    StoneLines.carryOver(old.item, rebuilt.item, true);
+    assertEquals(4, rebuilt.lore.size());
+    assertEquals(old.text, rebuilt.text);
   }
 
   @Test
-  void asManyStatLinesAsCountedStoneLinesAreStillStatLines() {
-    assertEquals(0, count(BUILT, 3, new Gson().toJson(BUILT)));
+  void laterChangesOnlyRestoreMissingLines() {
+    Look start = look(with(BUILT, "Mine"), null);
+    start.text = "§rMine";
+    Look same = look(with(BUILT, "Mine"), null);
+    StoneLines.carryOver(start.item, same.item, false);
+    assertEquals(with(BUILT, "Mine"), text(same));
+
+    Look builtAgain = look(BUILT, null);
+    StoneLines.carryOver(start.item, builtAgain.item, false);
+    assertEquals(with(BUILT, "Mine"), text(builtAgain));
+    Look bare = look(null, null);
+    StoneLines.carryOver(start.item, bare.item, false);
+    assertEquals(List.of("Mine"), text(bare));
   }
 
   @Test
-  void aLineAnotherPluginPutOnTopIsNotAStoneLine() {
-    assertEquals(0, count(List.of("§7Tier II", "§7Longbow", "§fDamage: 5", "§fDurability: 90 / 100"), 1,
-        new Gson().toJson(BUILT)));
-  }
-
-  @Test
-  void afterClearOnlyTheNewLinesAreLeft() {
-    assertEquals(1, count(List.of("Only this"), 1, new Gson().toJson(BUILT)));
-    Look old = look(List.of("Only this"), 1, new Gson().toJson(BUILT));
-    Look rebuilt = look(null, null, null);
-    StoneLines.carryOver(old.item, rebuilt.item);
-    assertEquals(List.of("Only this"), text(rebuilt));
+  void aBareCountStandsForTheLastLines() {
+    assertEquals(List.of("a", "b"), counted(with(BUILT, "a", "b"), 2, BUILT_JSON));
+    assertEquals(List.of("New line"), counted(with(BUILT, "New line"), 3, BUILT_JSON), "Two were lost");
+    assertEquals(List.of(), counted(BUILT, 1, BUILT_JSON), "All were lost");
+    assertEquals(List.of(), counted(BUILT, 3, BUILT_JSON), "As many stat lines as counted lines");
+    assertEquals(List.of("Only this"), counted(List.of("Only this"), 1, BUILT_JSON), "After clear");
+    assertEquals(List.of(), counted(with(BUILT, "Keys 3/8"), null, BUILT_JSON), "Another plugin's line");
   }
 
   @Test
   void clearedLoreDoesNotComeBack() {
-    Look old = look(null, null, new Gson().toJson(BUILT));
-    Look rebuilt = look(BUILT, null, null);
-    StoneLines.carryOver(old.item, rebuilt.item);
+    Look old = look(null, null);
+    Look rebuilt = look(BUILT, null);
+    StoneLines.carryOver(old.item, rebuilt.item, true);
     assertEquals(BUILT, text(rebuilt));
-    assertNull(rebuilt.count);
-  }
-
-  @Test
-  void linesFromBeforeTheCountExistedAreLeftAlone() {
-    assertEquals(0, count(with(BUILT, "Keys 3/8"), null, new Gson().toJson(BUILT)));
+    assertNull(rebuilt.text);
   }
 
   @ParameterizedTest
   @NullSource
   @ValueSource(strings = {"", "{}", "[", "[null]"})
   void unreadableBuiltLoreFallsBackToTheCount(String json) {
-    assertEquals(1, count(List.of("a", "b", "c"), 1, json));
+    assertEquals(List.of("c"), counted(List.of("a", "b", "c"), 1, json));
+  }
+
+  @Test
+  void onlyOtherSocketsOnTheSameItemAreAGemChange() {
+    ItemStack bow = tagged("BOW", "LONG", "one");
+    assertTrue(StoneLines.gemsChanged(bow, tagged("BOW", "LONG", "two")));
+    assertFalse(StoneLines.gemsChanged(bow, tagged("BOW", "LONG", "one")));
+    assertFalse(StoneLines.gemsChanged(bow, tagged("BOW", "SHORT", "two")));
+    assertFalse(StoneLines.gemsChanged(bow, tagged("SWORD", "LONG", "two")));
+    assertFalse(StoneLines.gemsChanged(tagged("", "", ""), bow));
+    when(plugins.isPluginEnabled("MythicLib")).thenReturn(false);
+    assertFalse(StoneLines.gemsChanged(bow, tagged("BOW", "LONG", "two")));
   }
 
   @Test
   void withoutMythicLibTheCountIsUsed() {
     when(plugins.isPluginEnabled("MythicLib")).thenReturn(false);
-    assertEquals(2, count(List.of("a", "b"), 2, null));
-    nbt.verifyNoInteractions();
+    assertEquals(List.of("a", "b"), counted(List.of("a", "b"), 2, null));
   }
 
   @Test
   void itemsWithoutMetaAreLeftAlone() {
     ItemStack bare = mock(ItemStack.class);
-    Look item = look(BUILT, 1, null);
-    assertEquals(0, StoneLines.count(bare));
-    StoneLines.carryOver(bare, item.item);
-    StoneLines.carryOver(item.item, bare);
+    Look item = look(BUILT, 1);
+    assertEquals(List.of(), StoneLines.of(bare));
+    StoneLines.carryOver(bare, item.item, true);
+    StoneLines.carryOver(item.item, bare, true);
     verify(item.item, never()).setItemMeta(any());
     verify(bare, never()).setItemMeta(any());
   }
 
-  private int count(List<String> lore, Integer counted, String built) {
-    return StoneLines.count(look(lore, counted, built).item);
+  private List<String> counted(List<String> lore, Integer count, String built) {
+    Look look = look(lore, count);
+    NBTItem tags = mock(NBTItem.class);
+    when(tags.getString("MMOITEMS_DYNAMIC_LORE")).thenReturn(built);
+    nbt.when(() -> NBTItem.get(look.item)).thenReturn(tags);
+    return StoneLines.of(look.item);
+  }
+
+  private ItemStack tagged(String type, String id, String sockets) {
+    ItemStack item = mock(ItemStack.class);
+    NBTItem tags = mock(NBTItem.class);
+    when(tags.getString("MMOITEMS_ITEM_TYPE")).thenReturn(type);
+    when(tags.getString("MMOITEMS_ITEM_ID")).thenReturn(id);
+    when(tags.getString("MMOITEMS_GEM_STONES")).thenReturn(sockets);
+    nbt.when(() -> NBTItem.get(item)).thenReturn(tags);
+    return item;
   }
 
   private static List<String> with(List<String> lore, String... more) {
@@ -159,17 +209,17 @@ class StoneLinesTest {
   }
 
   private static List<String> text(Look look) {
-    return look.lore.stream().map(LegacyComponentSerializer.legacySection()::serialize).toList();
+    return look.lore.stream().map(LEGACY::serialize).toList();
   }
 
-  private Look look(List<String> lore, Integer counted, String built) {
+  private Look look(List<String> lore, Integer counted) {
     Look look = new Look();
     look.lore =
         lore == null
             ? null
             : new ArrayList<>(
                 lore.stream()
-                    .map(line -> (Component) LegacyComponentSerializer.legacySection().deserialize(line))
+                    .map(line -> (Component) LEGACY.deserialize(line))
                     .toList());
     look.count = counted;
     PersistentDataContainer data = mock(PersistentDataContainer.class);
@@ -182,15 +232,14 @@ class StoneLinesTest {
     when(look.meta.hasDisplayName()).thenAnswer(call -> look.name != null);
     when(look.meta.displayName()).thenAnswer(call -> look.name);
     doAnswer(call -> look.name = call.getArgument(0)).when(look.meta).displayName(any());
-    when(data.getOrDefault(eq(StoneLines.KEY), eq(PersistentDataType.INTEGER), any()))
+    when(data.getOrDefault(eq(StoneLines.COUNT), eq(PersistentDataType.INTEGER), any()))
         .thenAnswer(call -> look.count == null ? call.getArgument(2) : look.count);
-    doAnswer(call -> look.count = call.getArgument(2))
+    doAnswer(call -> look.count = null).when(data).remove(StoneLines.COUNT);
+    when(data.get(StoneLines.TEXT, PersistentDataType.STRING)).thenAnswer(call -> look.text);
+    doAnswer(call -> look.text = call.getArgument(2))
         .when(data)
-        .set(eq(StoneLines.KEY), eq(PersistentDataType.INTEGER), any());
-    doAnswer(call -> look.count = null).when(data).remove(StoneLines.KEY);
-    NBTItem tags = mock(NBTItem.class);
-    when(tags.getString("MMOITEMS_DYNAMIC_LORE")).thenReturn(built);
-    nbt.when(() -> NBTItem.get(look.item)).thenReturn(tags);
+        .set(eq(StoneLines.TEXT), eq(PersistentDataType.STRING), any());
+    doAnswer(call -> look.text = null).when(data).remove(StoneLines.TEXT);
     return look;
   }
 }

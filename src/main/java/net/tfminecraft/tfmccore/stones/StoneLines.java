@@ -1,6 +1,7 @@
 package net.tfminecraft.tfmccore.stones;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 import org.bukkit.Bukkit;
@@ -8,6 +9,7 @@ import org.bukkit.ChatColor;
 import org.bukkit.NamespacedKey;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
 
 import com.google.gson.JsonElement;
@@ -16,6 +18,8 @@ import com.google.gson.JsonParser;
 
 import io.lumine.mythic.lib.api.item.NBTItem;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.TextDecoration;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 
 // ====================================
 // The text stones put on an item. MMOItems builds an item again from its own data when a gem
@@ -23,38 +27,74 @@ import net.kyori.adventure.text.Component;
 // ====================================
 final class StoneLines {
 
-    // Counts the lore lines stones have added, so the cap ignores lore the item already
-    // had (MMOItems stat lines on weapons and armour).
-    static final NamespacedKey KEY = new NamespacedKey("tfmccore", "lorestone_lines");
+    // The lines stones have added, joined with line breaks (chat text cannot hold one).
+    static final NamespacedKey TEXT = new NamespacedKey("tfmccore", "lorestone_text");
+    // What 3.14.1 and 3.15.0 stored instead: only how many lines there are.
+    static final NamespacedKey COUNT = new NamespacedKey("tfmccore", "lorestone_lines");
 
-    // MMOItems: the lore it built the item with, as a JSON list.
+    // MMOItems tags: type, id, sockets with their gems, and the lore it built (a JSON list).
+    private static final String TYPE = "MMOITEMS_ITEM_TYPE";
+    private static final String ID = "MMOITEMS_ITEM_ID";
+    private static final String SOCKETS = "MMOITEMS_GEM_STONES";
     private static final String BUILT_LORE = "MMOITEMS_DYNAMIC_LORE";
+
+    private static final LegacyComponentSerializer LEGACY = LegacyComponentSerializer.builder()
+            .character('§').hexColors().useUnusualXRepeatedCharacterHexFormat().build();
 
     private StoneLines() {
     }
 
-    // How many of the item's last lore lines came from stones. The stored count alone can be too
-    // high: rebuilds used to keep it and drop the lines, which left stat lines at the end.
+    // The stone lines that are on the item now, so lost ones never count or come back.
     @SuppressWarnings("deprecation")
-    static int count(ItemStack item) {
+    static List<String> of(ItemStack item) {
         ItemMeta meta = item.getItemMeta();
         if (meta == null || !meta.hasLore()) {
-            return 0;
-        }
-        int counted = meta.getPersistentDataContainer().getOrDefault(KEY, PersistentDataType.INTEGER, 0);
-        if (counted <= 0) {
-            return 0;
+            return List.of();
         }
         List<String> lore = meta.getLore();
-        List<String> built = builtLore(item);
-        // Only stone lines are left after "clear", whatever MMOItems once built.
-        int lines = lore.size() == counted ? counted
-                : Math.min(counted, Math.max(0, lore.size() - built.size()));
-        return lines > 0 && tail(lore, lines).equals(tail(built, lines)) ? 0 : lines;
+        PersistentDataContainer data = meta.getPersistentDataContainer();
+        String text = data.get(TEXT, PersistentDataType.STRING);
+        if (text == null) {
+            int lines = counted(item, lore, data.getOrDefault(COUNT, PersistentDataType.INTEGER, 0));
+            return lore.subList(lore.size() - lines, lore.size());
+        }
+        List<String> left = plain(lore);
+        List<String> found = new ArrayList<>();
+        for (String line : text.split("\n")) {
+            if (left.remove(ChatColor.stripColor(line))) {
+                found.add(line);
+            }
+        }
+        return found;
     }
 
-    // Puts the old item's name and stone lines on the rebuilt one.
-    static void carryOver(ItemStack old, ItemStack rebuilt) {
+    static void remember(ItemMeta meta, List<String> lines) {
+        PersistentDataContainer data = meta.getPersistentDataContainer();
+        data.remove(COUNT);
+        if (lines.isEmpty()) {
+            data.remove(TEXT);
+        } else {
+            data.set(TEXT, PersistentDataType.STRING, String.join("\n", lines));
+        }
+    }
+
+    // Whether a gem went in or came out: the same MMOItem, with other sockets.
+    static boolean gemsChanged(ItemStack before, ItemStack after) {
+        if (!Bukkit.getPluginManager().isPluginEnabled("MythicLib")) {
+            return false;
+        }
+        NBTItem old = NBTItem.get(before);
+        NBTItem now = NBTItem.get(after);
+        return !old.getString(SOCKETS).isEmpty()
+                && !old.getString(SOCKETS).equals(now.getString(SOCKETS))
+                && old.getString(TYPE).equals(now.getString(TYPE))
+                && old.getString(ID).equals(now.getString(ID));
+    }
+
+    // Puts the old item's name and stone lines on the rebuilt one. A fresh item came straight
+    // from MMOItems and cannot have the lines yet; any other one only gets them when missing.
+    @SuppressWarnings("deprecation")
+    static void carryOver(ItemStack old, ItemStack rebuilt, boolean fresh) {
         ItemMeta from = old.getItemMeta();
         ItemMeta to = rebuilt.getItemMeta();
         if (from == null || to == null) {
@@ -63,23 +103,41 @@ final class StoneLines {
         if (from.hasDisplayName()) {
             to.displayName(from.displayName());
         }
-        int lines = count(old);
-        if (lines > 0) {
-            List<Component> before = from.lore();
+        List<String> lines = of(old);
+        boolean missing = fresh || !to.hasLore()
+                || Collections.indexOfSubList(plain(to.getLore()), plain(lines)) < 0;
+        if (!lines.isEmpty() && missing) {
             List<Component> lore = to.hasLore() ? new ArrayList<>(to.lore()) : new ArrayList<>();
-            lore.addAll(before.subList(before.size() - lines, before.size()));
+            for (String line : lines) {
+                // Upright like the original line, not in vanilla's italic lore default.
+                lore.add(Component.empty().decoration(TextDecoration.ITALIC, false)
+                        .append(LEGACY.deserialize(line)));
+            }
             to.lore(lore);
-            to.getPersistentDataContainer().set(KEY, PersistentDataType.INTEGER, lines);
-        } else {
-            to.getPersistentDataContainer().remove(KEY);
         }
+        remember(to, lines);
         rebuilt.setItemMeta(to);
     }
 
+    // How many of the last lore lines a bare count stands for. Rebuilds used to keep the count and
+    // drop the lines, so it can be higher than what is left after the lore MMOItems built.
+    private static int counted(ItemStack item, List<String> lore, int count) {
+        if (count <= 0) {
+            return 0;
+        }
+        List<String> built = builtLore(item);
+        // After "clear" only stone lines are left.
+        if (lore.size() == count && !plain(lore).equals(plain(built))) {
+            return count;
+        }
+        return Math.min(count, Math.max(0, lore.size() - built.size()));
+    }
+
     @SuppressWarnings("deprecation")
-    private static List<String> tail(List<String> lore, int lines) {
-        return lore.subList(Math.max(0, lore.size() - lines), lore.size()).stream()
-                .map(ChatColor::stripColor).toList();
+    private static List<String> plain(List<String> lore) {
+        List<String> plain = new ArrayList<>();
+        lore.forEach(line -> plain.add(ChatColor.stripColor(line)));
+        return plain;
     }
 
     private static List<String> builtLore(ItemStack item) {

@@ -17,7 +17,6 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.inventory.meta.ItemMeta;
-import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.scheduler.BukkitTask;
 
 import net.tfminecraft.tfmccore.TFMCCore;
@@ -40,6 +39,11 @@ public class StoneListener implements Listener {
 
     // Read from the async chat thread, written from the main thread only.
     private final Map<UUID, Pending> pending = new ConcurrentHashMap<>();
+
+    // Only filled between the first and last listener of one event, on the main thread.
+    private InventoryClickEvent gemClick;
+    private ItemStack gemTarget;
+    private ItemStack rebuildStart;
 
     private final StoneItems items;
 
@@ -151,15 +155,49 @@ public class StoneListener implements Listener {
         abort(event.getPlayer(), null);
     }
 
-    // Fired by TLibs a tick after a gem goes in or comes out. Last, so the lines other plugins
-    // write on the rebuilt item stay above the stone lines.
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void beforeGemClick(InventoryClickEvent event) {
+        gemClick = null;
+        ItemStack cursor = event.getCursor();
+        ItemStack target = event.getCurrentItem();
+        if (cursor != null && !cursor.getType().isAir() && target != null && !target.getType().isAir()) {
+            gemClick = event;
+            gemTarget = target.clone();
+        }
+    }
+
+    // MMOItems and TLibs put the rebuilt item in the slot during the click, and cancel it. Doing
+    // this in the same click leaves no moment to move the item or log out without its text.
     @EventHandler(priority = EventPriority.HIGHEST)
-    public void onRebuild(MMOItemRebuildEvent event) {
-        ItemStack rebuilt = event.getNewItem();
-        if (event.getOldItem() == null || rebuilt == null) {
+    public void afterGemClick(InventoryClickEvent event) {
+        if (gemClick != event || !event.isCancelled()) {
             return;
         }
-        StoneLines.carryOver(event.getOldItem(), rebuilt);
+        gemClick = null;
+        ItemStack rebuilt = event.getCurrentItem();
+        if (rebuilt == null || rebuilt.getType().isAir() || !StoneLines.gemsChanged(gemTarget, rebuilt)) {
+            return;
+        }
+        StoneLines.carryOver(gemTarget, rebuilt, true);
+        event.setCurrentItem(rebuilt);
+    }
+
+    // A tick later TLibs lets other plugins finish the item, which can build it once more. Compared
+    // with the item as it came in, never with the old one: the slot may hold another item by now.
+    @EventHandler(priority = EventPriority.LOW)
+    public void beforeRebuildChanges(MMOItemRebuildEvent event) {
+        rebuildStart = event.getNewItem() == null ? null : event.getNewItem().clone();
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void afterRebuildChanges(MMOItemRebuildEvent event) {
+        ItemStack start = rebuildStart;
+        rebuildStart = null;
+        ItemStack rebuilt = event.getNewItem();
+        if (start == null || rebuilt == null) {
+            return;
+        }
+        StoneLines.carryOver(start, rebuilt, false);
         event.setNewItem(rebuilt);
     }
 
@@ -271,20 +309,21 @@ public class StoneListener implements Listener {
                 return;
             }
             meta.setLore(null);
-            meta.getPersistentDataContainer().remove(StoneLines.KEY);
+            StoneLines.remember(meta, List.of());
             applied = LorestoneConfig.clearedLoreMessage;
         } else if (pd.kind() == Kind.LORE) {
             List<String> lore = meta.hasLore() ? new ArrayList<>(meta.getLore()) : new ArrayList<>();
             lore.replaceAll(l -> l.startsWith("§r") ? l : "§r" + l);
             int maxLines = LorestoneConfig.maxLoreLines;
-            int stoneLines = StoneLines.count(current);
-            if (stoneLines >= maxLines) {
+            List<String> stoneLines = new ArrayList<>(StoneLines.of(current));
+            if (stoneLines.size() >= maxLines) {
                 refund(player, pd, LorestoneConfig.tooManyLinesMessage, "%max%", String.valueOf(maxLines));
                 return;
             }
             lore.add(formatted);
             meta.setLore(lore);
-            meta.getPersistentDataContainer().set(StoneLines.KEY, PersistentDataType.INTEGER, stoneLines + 1);
+            stoneLines.add(formatted);
+            StoneLines.remember(meta, stoneLines);
             applied = LorestoneConfig.appliedLoreMessage;
         } else {
             meta.setDisplayName(formatted);
