@@ -45,6 +45,7 @@ public final class GuideConfig {
 
     private volatile YamlConfiguration config = new YamlConfiguration();
     private volatile Map<String, Topic> topics = Map.of();
+    private volatile String baseUrl = DEFAULT_BASE_URL;
 
     public boolean load(File file) {
         YamlConfiguration loaded = new YamlConfiguration();
@@ -65,8 +66,16 @@ public final class GuideConfig {
     }
 
     private void apply(YamlConfiguration loaded) {
-        topics = parseTopics(loaded);
+        String base = loaded.getString("base-url", "");
+        base = base.isBlank() ? DEFAULT_BASE_URL : base.strip().replaceAll("/+$", "");
+        topics = parseTopics(loaded, base);
+        baseUrl = url(base, "") == null ? DEFAULT_BASE_URL : base;
         config = loaded;
+    }
+
+    /** The wiki's address without a slash at the end; the website's own when the configured one is not a web address. */
+    String baseUrl() {
+        return baseUrl;
     }
 
     /** Every usable topic, in file order. */
@@ -94,9 +103,7 @@ public final class GuideConfig {
         return String.join("\n", lines(key));
     }
 
-    private static Map<String, Topic> parseTopics(YamlConfiguration loaded) {
-        String base = loaded.getString("base-url", "");
-        base = base.isBlank() ? DEFAULT_BASE_URL : base.strip().replaceAll("/+$", "");
+    private static Map<String, Topic> parseTopics(YamlConfiguration loaded, String base) {
         Map<String, Topic> parsed = new LinkedHashMap<>();
         ConfigurationSection section = loaded.getConfigurationSection("topics");
         if (section == null) {
