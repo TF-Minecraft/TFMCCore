@@ -160,14 +160,16 @@ record WikiQuestion(List<String> words, Form form) {
             String word = before.get(at);
             List<String> lead = before.subList(0, at);
             if (OPEN_LEADS.contains(word)) {
-                return !hasOther(lead);
+                // "let me explain how ..." offers an answer
+                return !hasOther(lead) && !(word.equals("explain") && !lead.isEmpty() && Set.of("me", "i", "ill", "can", "will").contains(lead.getLast()));
             }
             if (TELLING.contains(word)) {
                 return at + 1 < before.size() && Set.of("me", "us").contains(before.get(at + 1)) && !lead.contains("will");
             }
             if (KNOWING.contains(word)) {
                 boolean statement = lead.size() > 1 && Set.of("you", "u", "yall").contains(lead.get(lead.size() - 2))
-                        && Set.of("dont", "didnt", "wont").contains(lead.getLast()) && !lead.contains("if");
+                        && Set.of("dont", "didnt", "wont").contains(lead.getLast()) && !lead.contains("if")
+                        || lead.size() > 1 && lead.getLast().equals("do") && lead.get(lead.size() - 2).equals("i");
                 return !hasOther(lead) && !statement && lead.stream().anyMatch(UNSURE::contains);
             }
         }
