@@ -109,10 +109,10 @@ class GuideSearchTest {
     @Test
     void aQuestionInAListedChannelGetsAPrivateLinkAndNothingElseDoes() throws Exception {
         search.hint(player, "OOC", QUESTION);
-        CountDownLatch arrived = new CountDownLatch(1);
-        while (sent.isEmpty()) {
-            arrived.await(5, TimeUnit.MILLISECONDS);
+        for (int i = 0; i < 4000 && sent.isEmpty(); i++) {
+            Thread.sleep(5);
         }
+        assertEquals(1, sent.size());
         assertTrue(GuideCommandTest.clicks(sent.getFirst()).contains(ClickEvent.openUrl(WIKI + "/characters#injuries")));
         assertEquals(List.of("Click to open " + WIKI + "/characters#injuries"), GuideCommandTest.hovers(sent.getFirst()));
         assertEquals(List.of(HINT), sent());

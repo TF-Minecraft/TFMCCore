@@ -11,7 +11,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
-import java.nio.file.attribute.FileTime;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.Executors;
@@ -40,9 +39,9 @@ final class WikiIndexSource implements AutoCloseable {
 
     private volatile WikiIndex index;
     private volatile boolean closed;
-    /** When the website says the saved index was made; 0 asks for it in full. Worker thread only, as are the three below. */
+    /** When the website says the index was made that it sent last; 0 asks for it in full. Worker thread only, as are the three below. */
     private long modified;
-    /** Where that index came from: a date from one website says nothing about another. */
+    /** Where that index came from. A saved copy does not say, so the first request after a start is always in full. */
     private String origin;
     private boolean failing;
     private List<String> missing = List.of();
@@ -101,8 +100,6 @@ final class WikiIndexSource implements AutoCloseable {
         try {
             if (Files.isRegularFile(copy) && Files.size(copy) <= limits.maxBytes) {
                 use(Files.readAllBytes(copy));
-                modified = Files.getLastModifiedTime(copy).toMillis();
-                origin = origin == null ? address.get() : origin;
             }
         } catch (IOException | RuntimeException unreadable) {
             logger.warning("The saved wiki search index cannot be used: " + unreadable);
@@ -144,7 +141,7 @@ final class WikiIndexSource implements AutoCloseable {
             byte[] json = body(connection);
             use(json);
             if (!closed) {
-                save(json, connection.getLastModified());
+                save(json);
                 // Only now, so a copy that could not be saved is downloaded again
                 modified = connection.getLastModified();
                 origin = from;
@@ -188,10 +185,9 @@ final class WikiIndexSource implements AutoCloseable {
         missing = gone;
     }
 
-    private void save(byte[] json, long madeAt) throws IOException {
+    private void save(byte[] json) throws IOException {
         Path written = copy.resolveSibling(copy.getFileName() + ".tmp");
         Files.write(written, json);
-        Files.setLastModifiedTime(written, FileTime.fromMillis(madeAt));
         Files.move(written, copy, StandardCopyOption.REPLACE_EXISTING);
     }
 }

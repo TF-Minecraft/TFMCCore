@@ -18,7 +18,7 @@ final class WikiWords {
 
     /** Words with a stem the rules below would miss, and spellings the wiki writes one way only. */
     private static final Map<String, String> IRREGULAR = Map.ofEntries(
-            Map.entry("armour", "armor"), Map.entry("armours", "armor"), Map.entry("colour", "color"),
+            Map.entry("alias", "alias"), Map.entry("aliases", "alias"), Map.entry("armour", "armor"), Map.entry("armours", "armor"), Map.entry("colour", "color"),
             Map.entry("colours", "color"), Map.entry("coloured", "color"), Map.entry("jewellery", "jewelry"),
             Map.entry("leaves", "leaf"), Map.entry("leafs", "leaf"), Map.entry("wolves", "wolf"),
             Map.entry("knives", "knife"), Map.entry("grey", "gray"), Map.entry("archeology", "archaeology"),

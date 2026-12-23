@@ -91,6 +91,7 @@ class WikiIndexTest {
             how do i heal a broken leg?                           | /characters#injuries
             does anyone know how to heal a wound                  | /characters#injuries
             idk how to set an alias                               | /characters#persona
+            how do i delete my aliases                            | /characters#persona
             how do I change the colour of my name                 | /characters#persona
             right. how do i repair my windrider             | /vehicles#repair
             how the hell do you repair a windrider then           | /vehicles#repair
@@ -130,7 +131,7 @@ class WikiIndexTest {
 
     @ParameterizedTest
     @ValueSource(strings = {
-            "", "...", "hello there", "i broke my leg lol", "steel ingots for sale", "he knows how to breed horses",
+            "", "...", "hello there", "i broke my leg lol", "steel ingots for sale", "he knows how to breed horses", "i know how to breed horses", "ik how to breed horses",
             "you dont know how to breed horses", "i will tell you how to breed horses", "they forgot how to breed horses",
             "how does he breed horses", "how do you live", "how are you", "how", "where", "what", "way", "can", "where are the horses",
             "how many horses do you have", "how long have you been breeding horses", "what do you think of horses", "what does he breed",

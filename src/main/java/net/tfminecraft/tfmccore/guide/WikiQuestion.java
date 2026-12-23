@@ -43,7 +43,7 @@ record WikiQuestion(List<String> words, Form form) {
     private static final Set<String> ENDS = Set.of("because", "cuz", "bc", "cause", "but", "so", "cus", "apart", "besides", "instead", "unless");
     /** These end what is asked only after its topic: "how do i see if i have a wound" goes on. */
     private static final Set<String> LINKS = Set.of("since", "if", "when", "without", "while");
-    private static final Set<String> OPEN_LEADS = Set.of("idk", "dunno", "wondering", "wonder", "forgot", "forget", "explain", "ik");
+    private static final Set<String> OPEN_LEADS = Set.of("idk", "dunno", "wondering", "wonder", "forgot", "forget", "explain");
     private static final Set<String> TELLING = Set.of("tell", "show", "teach");
     private static final Set<String> KNOWING = Set.of("know", "knows", "sure", "clue", "idea", "remember", "figure", "understand");
     private static final Set<String> UNSURE = Set.of("no", "not", "dont", "cant", "zero", "anyone", "anybody", "someone",

@@ -11,7 +11,6 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.attribute.FileTime;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -34,7 +33,6 @@ import com.sun.net.httpserver.HttpServer;
 class WikiIndexSourceTest {
 
     private static final String MADE = "Wed, 02 Dec 2026 10:00:00 GMT";
-    private static final long MADE_AT = 1_796_205_600_000L;
     private static final Duration LONG = Duration.ofHours(1);
 
     @TempDir
@@ -155,7 +153,6 @@ class WikiIndexSourceTest {
         assertEquals("ok " + MADE, asked.get(1), "Later requests are conditional");
         assertEquals(22, source.index().size());
         assertEquals(WikiIndexTest.json(), Files.readString(copy()));
-        assertEquals(MADE_AT, Files.getLastModifiedTime(copy()).toMillis());
         assertEquals(List.of("Wiki search index ready: 22 sections."), logged);
     }
 
@@ -163,11 +160,10 @@ class WikiIndexSourceTest {
     void aSavedCopyAnswersWhileTheWebsiteIsDownAndTheOutageIsLoggedOnce() throws Exception {
         mode = "down";
         Files.writeString(copy(), WikiIndexTest.json());
-        Files.setLastModifiedTime(copy(), FileTime.fromMillis(MADE_AT));
         source(limits(Duration.ofMillis(20), Duration.ofMillis(20))).start();
         until(() -> asked.size() >= 4);
 
-        assertEquals("down " + MADE, asked.getFirst());
+        assertEquals("down null", asked.getFirst(), "The copy may be from another address");
         assertEquals(22, source.index().size());
         assertEquals(2, logged.size(), logged::toString);
         assertTrue(logged.get(1).contains("HTTP 503") && logged.get(1).contains("The last one stays in use"), logged::toString);
@@ -175,7 +171,7 @@ class WikiIndexSourceTest {
         mode = "ok";
         until(() -> asked.stream().filter(("ok " + MADE)::equals).count() > 1);
         mode = "down";
-        until(() -> logged.size() == 3);
+        until(() -> logged.size() == 4);
         assertTrue(logged.getLast().contains("HTTP 503"), "A new outage is logged again");
     }
 
@@ -225,9 +221,9 @@ class WikiIndexSourceTest {
         until(() -> source.index() != null);
         assertTrue(logged.getFirst().startsWith("The saved wiki search index cannot be used"), logged::toString);
         assertEquals("ok null", asked.getFirst());
+        until(() -> length() > 10);
         source.close();
 
-        until(() -> length() > 10);
         asked.clear();
         mode = "down";
         source(new WikiIndexSource.Limits(3000, 3000, 10, LONG, LONG)).start();
