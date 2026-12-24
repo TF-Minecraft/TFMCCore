@@ -8,7 +8,7 @@ These features give other TF-Minecraft plugins common building blocks while also
 
 ## Features
 
-- **Personalized items** — lorestones add descriptive text (or `clear` it all) and namestones rename an item through an in-game prompt. A plain name is followed by a clickable colour palette; names typed with `&` codes skip it. The name and the added lines stay when a gem is put in or taken out, which makes MMOItems build the item again.
+- **Personalized items** — lorestones add descriptive text (or `clear` it all) and namestones rename an item through an in-game prompt. A plain name is followed by a clickable colour palette; names typed with `&` codes skip it. The name and the added lines stay when MMOItems builds the item again: when a gem is put in or taken out, when AdvancedCrafting or Magic updates its values, and when its item revision is raised.
 - **Animal whistles** — highlight nearby supported animals to help players locate them.
 - **Shared gameplay rules** — custom drop handling and station interactions connect everyday world actions to server content.
 - **Player utilities** — shared player commands and resource-pack delivery support everyday server use.

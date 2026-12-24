@@ -64,9 +64,11 @@ public final class TestRegistryAccess implements RegistryAccess {
                   case "hashCode" -> System.identityHashCode(self);
                   case "toString" -> sounds ? "TestRegistry[sounds]" : "TestRegistry[unavailable]";
                   case "iterator" -> {
+                    // MythicLib lists the attributes once, when MMOItems' item builder is loaded.
+                    if (attributes) yield ATTRIBUTES.values().iterator();
                     if (!sounds)
                       throw new UnsupportedOperationException(
-                          "Only sound enumeration is supported");
+                          "Only sound and attribute enumeration is supported");
                     yield SOUNDS.values().iterator();
                   }
                   case "getKey" -> ((Keyed) args[0]).getKey();

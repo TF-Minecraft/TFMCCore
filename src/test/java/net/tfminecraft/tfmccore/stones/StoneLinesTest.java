@@ -127,7 +127,7 @@ class StoneLinesTest {
     Look changed = look(with(BUILT, "§7Tier II", "Two"), null);
     changed.text = start.text;
     StoneLines.carryOverChanges(start.item, changed.item);
-    assertEquals(with(BUILT, "§7Tier II", "Two", "Mine"), text(changed));
+    assertEquals(with(BUILT, "§7Tier II", "Two", "§5Mine"), text(changed));
     assertEquals(start.text, changed.text);
   }
 
@@ -137,7 +137,7 @@ class StoneLinesTest {
     start.text = "§rMine";
     Look rebuilt = look(BUILT, null);
     StoneLines.carryOverChanges(start.item, rebuilt.item);
-    assertEquals(with(BUILT, "Mine"), text(rebuilt));
+    assertEquals(with(BUILT, "§5Mine"), text(rebuilt), "In vanilla's lore colour, which it had already");
     assertEquals(start.text, rebuilt.text);
   }
 
@@ -160,7 +160,7 @@ class StoneLinesTest {
     old.text = "§rMine";
     Look bare = look(null, null);
     StoneLines.carryOver(old.item, bare.item);
-    assertEquals(List.of("Mine"), text(bare));
+    assertEquals(List.of("§5Mine"), text(bare));
   }
 
   @Test
