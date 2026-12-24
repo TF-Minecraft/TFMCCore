@@ -2,6 +2,7 @@ package net.tfminecraft.tfmccore.stones;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
 
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
@@ -41,6 +42,13 @@ final class StoneLines {
     private static final String ID = "MMOITEMS_ITEM_ID";
     private static final String SOCKETS = "MMOITEMS_GEM_STONES";
     private static final String BUILT_LORE = "MMOITEMS_DYNAMIC_LORE";
+
+    // Magic writes its block below the lore MMOItems built, and stone lines come below that block.
+    // The label it always has, and the lines that can follow it (Magic: WeaponLore).
+    private static final Pattern MAGIC_LABEL = Pattern.compile("Resonance|Unattuned");
+    private static final Pattern MAGIC_LINE = Pattern.compile("|.+ (-|[IVXLCDM]+)|Rift \\d+%|Damaged"
+            + "|Apply a charged charge at the station|Missing parts: .+|Holding \\d+ loose runes?"
+            + "|Right-click an empty station to reclaim");
 
     private static final LegacyComponentSerializer LEGACY = LegacyComponentSerializer.builder()
             .character('§').hexColors().useUnusualXRepeatedCharacterHexFormat().build();
@@ -172,7 +180,19 @@ final class StoneLines {
         if (lore.size() == count && !plain(lore).equals(plain(built))) {
             return count;
         }
-        return Math.min(count, Math.max(0, lore.size() - built.size()));
+        return Math.min(count, Math.max(0, lore.size() - Math.max(built.size(), magicEnd(plain(lore)))));
+    }
+
+    // The line after Magic's block, or 0 without one.
+    private static int magicEnd(List<String> lore) {
+        int end = lore.size();
+        while (end > 0 && !MAGIC_LABEL.matcher(lore.get(end - 1)).matches()) {
+            end--;
+        }
+        while (end > 0 && end < lore.size() && MAGIC_LINE.matcher(lore.get(end)).matches()) {
+            end++;
+        }
+        return end;
     }
 
     @SuppressWarnings("deprecation")

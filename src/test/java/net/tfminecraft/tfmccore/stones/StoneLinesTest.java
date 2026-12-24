@@ -164,6 +164,18 @@ class StoneLinesTest {
   }
 
   @Test
+  void aBareCountNeverReachesIntoMagicsBlock() {
+    List<String> staff = with(BUILT, "§7Tier II", "§7Resonance", "§bAura §7IV", "§5Rift §75%");
+    assertEquals(List.of(), counted(staff, 2, BUILT_JSON), "The stone lines were lost earlier");
+    assertEquals(List.of("Mine", "Two"), counted(with(staff, "Mine", "Two"), 5, BUILT_JSON));
+    assertEquals(List.of("Two"), counted(with(staff, "Mine", "Two"), 1, BUILT_JSON));
+    List<String> broken = with(BUILT, "§7Unattuned", "§7Apply a charged charge at the station", "", "§5Damaged",
+        "§7Missing parts: core", "§7Holding 1 loose rune", "§7Right-click an empty station to reclaim");
+    assertEquals(List.of(), counted(broken, 1, BUILT_JSON));
+    assertEquals(List.of("Mine"), counted(with(broken, "Mine"), 9, BUILT_JSON));
+  }
+
+  @Test
   void linesAloneLeaveTheNameOfTheNewItem() {
     Look old = look(with(BUILT, "Mine"), null);
     old.text = "§rMine";
