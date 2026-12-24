@@ -43,10 +43,13 @@ final class StoneLines {
     private static final String SOCKETS = "MMOITEMS_GEM_STONES";
     private static final String BUILT_LORE = "MMOITEMS_DYNAMIC_LORE";
 
-    // Magic writes its block below the lore MMOItems built, and stone lines come below that block.
-    // The label it always has, and the lines that can follow it (Magic: WeaponLore).
+    // Magic writes a block below the lore MMOItems built for its weapons, and stone lines come below
+    // that. The weapon's key, the label the block always has, and the lines that can follow it: an
+    // element with its tier in another colour, or one of the texts (Magic: WeaponLore).
+    private static final NamespacedKey MAGIC_WEAPON = new NamespacedKey("magic", "gear_archetype");
     private static final Pattern MAGIC_LABEL = Pattern.compile("Resonance|Unattuned");
-    private static final Pattern MAGIC_LINE = Pattern.compile("|.+ (-|[IVXLCDM]+)|Rift \\d+%|Damaged"
+    private static final Pattern MAGIC_ELEMENT = Pattern.compile(".+ (§.)+(-|[IVXLCDM]+)");
+    private static final Pattern MAGIC_LINE = Pattern.compile("|Rift \\d+%|Damaged"
             + "|Apply a charged charge at the station|Missing parts: .+|Holding \\d+ loose runes?"
             + "|Right-click an empty station to reclaim");
 
@@ -176,20 +179,23 @@ final class StoneLines {
             return 0;
         }
         List<String> built = builtLore(item);
+        int magic = item.getItemMeta().getPersistentDataContainer().has(MAGIC_WEAPON) ? magicEnd(lore) : 0;
         // After "clear" only stone lines are left.
-        if (lore.size() == count && !plain(lore).equals(plain(built))) {
+        if (magic == 0 && lore.size() == count && !plain(lore).equals(plain(built))) {
             return count;
         }
-        return Math.min(count, Math.max(0, lore.size() - Math.max(built.size(), magicEnd(plain(lore)))));
+        return Math.min(count, Math.max(0, lore.size() - Math.max(built.size(), magic)));
     }
 
     // The line after Magic's block, or 0 without one.
     private static int magicEnd(List<String> lore) {
+        List<String> plain = plain(lore);
         int end = lore.size();
-        while (end > 0 && !MAGIC_LABEL.matcher(lore.get(end - 1)).matches()) {
+        while (end > 0 && !MAGIC_LABEL.matcher(plain.get(end - 1)).matches()) {
             end--;
         }
-        while (end > 0 && end < lore.size() && MAGIC_LINE.matcher(lore.get(end)).matches()) {
+        while (end > 0 && end < lore.size() && (MAGIC_LINE.matcher(plain.get(end)).matches()
+                || MAGIC_ELEMENT.matcher(lore.get(end)).matches())) {
             end++;
         }
         return end;
