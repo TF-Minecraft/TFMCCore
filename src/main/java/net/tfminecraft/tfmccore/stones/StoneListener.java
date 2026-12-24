@@ -7,9 +7,9 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 import org.bukkit.GameMode;
-import org.bukkit.NamespacedKey;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.player.AsyncPlayerChatEvent;
@@ -17,13 +17,12 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.inventory.meta.ItemMeta;
-import org.bukkit.persistence.PersistentDataContainer;
-import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.scheduler.BukkitTask;
 
 import net.tfminecraft.tfmccore.TFMCCore;
 import net.tfminecraft.tfmccore.stones.StoneItems.Kind;
 import net.tfminecraft.tfmccore.util.TextUtil;
+import net.tfminecraft.tlibs.event.MMOItemRebuildEvent;
 
 // ====================================
 // Drives the whole stone flow: click a stone onto an item, type the text in
@@ -41,9 +40,10 @@ public class StoneListener implements Listener {
     // Read from the async chat thread, written from the main thread only.
     private final Map<UUID, Pending> pending = new ConcurrentHashMap<>();
 
-    // Counts the lore lines stones have added, so the cap ignores lore the item already
-    // had (MMOItems stat lines on weapons and armour).
-    static final NamespacedKey STONE_LINES_KEY = new NamespacedKey("tfmccore", "lorestone_lines");
+    // Only filled between the first and last listener of one event, on the main thread.
+    private InventoryClickEvent gemClick;
+    private ItemStack gemTarget;
+    private ItemStack rebuildStart;
 
     private final StoneItems items;
 
@@ -155,6 +155,50 @@ public class StoneListener implements Listener {
         abort(event.getPlayer(), null);
     }
 
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void beforeGemClick(InventoryClickEvent event) {
+        gemClick = null;
+        ItemStack cursor = event.getCursor();
+        ItemStack target = event.getCurrentItem();
+        if (cursor != null && !cursor.getType().isAir() && target != null && !target.getType().isAir()) {
+            gemClick = event;
+            gemTarget = target.clone();
+        }
+    }
+
+    // MMOItems and TLibs put the rebuilt item in the slot during the click, and cancel it. Doing
+    // this in the same click leaves no moment to move the item or log out without its text.
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void afterGemClick(InventoryClickEvent event) {
+        if (gemClick != event || !event.isCancelled()) {
+            return;
+        }
+        gemClick = null;
+        ItemStack rebuilt = event.getCurrentItem();
+        if (rebuilt == null || rebuilt.getType().isAir() || !StoneLines.gemsChanged(gemTarget, rebuilt)) {
+            return;
+        }
+        event.setCurrentItem(StoneLines.carryOver(gemTarget, rebuilt));
+    }
+
+    // A tick later TLibs lets other plugins finish the item, which can build it once more. Compared
+    // with the item as it came in, never with the old one: the slot may hold another item by now.
+    @EventHandler(priority = EventPriority.LOW)
+    public void beforeRebuildChanges(MMOItemRebuildEvent event) {
+        rebuildStart = event.getNewItem() == null ? null : event.getNewItem().clone();
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void afterRebuildChanges(MMOItemRebuildEvent event) {
+        ItemStack start = rebuildStart;
+        rebuildStart = null;
+        ItemStack rebuilt = event.getNewItem();
+        if (start == null || rebuilt == null) {
+            return;
+        }
+        event.setNewItem(StoneLines.carryOverChanges(start, rebuilt));
+    }
+
     // Main thread: the palette's click runs /tcore stones colour <colour>, which lands here.
     public void chooseColour(Player player, String input) {
         Pending pd = pending.get(player.getUniqueId());
@@ -256,6 +300,7 @@ public class StoneListener implements Listener {
         // Adventure components, which carry decorations explicitly and don't need this.
         String formatted = "§r" + TextUtil.color(text);
         String applied;
+        List<String> stoneLines = null;
 
         if (pd.kind() == Kind.LORE && text.equalsIgnoreCase("clear")) {
             if (!meta.hasLore()) {
@@ -263,21 +308,20 @@ public class StoneListener implements Listener {
                 return;
             }
             meta.setLore(null);
-            meta.getPersistentDataContainer().remove(STONE_LINES_KEY);
+            stoneLines = List.of();
             applied = LorestoneConfig.clearedLoreMessage;
         } else if (pd.kind() == Kind.LORE) {
             List<String> lore = meta.hasLore() ? new ArrayList<>(meta.getLore()) : new ArrayList<>();
             lore.replaceAll(l -> l.startsWith("§r") ? l : "§r" + l);
             int maxLines = LorestoneConfig.maxLoreLines;
-            PersistentDataContainer data = meta.getPersistentDataContainer();
-            int stoneLines = data.getOrDefault(STONE_LINES_KEY, PersistentDataType.INTEGER, 0);
-            if (stoneLines >= maxLines) {
+            stoneLines = new ArrayList<>(StoneLines.of(current));
+            if (stoneLines.size() >= maxLines) {
                 refund(player, pd, LorestoneConfig.tooManyLinesMessage, "%max%", String.valueOf(maxLines));
                 return;
             }
             lore.add(formatted);
             meta.setLore(lore);
-            data.set(STONE_LINES_KEY, PersistentDataType.INTEGER, stoneLines + 1);
+            stoneLines.add(formatted);
             applied = LorestoneConfig.appliedLoreMessage;
         } else {
             meta.setDisplayName(formatted);
@@ -285,6 +329,9 @@ public class StoneListener implements Listener {
         }
 
         current.setItemMeta(meta);
+        if (stoneLines != null) {
+            current = StoneLines.remember(current, stoneLines);
+        }
         inventory.setItem(pd.slot(), current);
         items.msg(player, applied);
     }
