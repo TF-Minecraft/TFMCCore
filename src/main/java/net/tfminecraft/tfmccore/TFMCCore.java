@@ -103,6 +103,7 @@ public class TFMCCore extends JavaPlugin{
     public void onEnable() {
         plugin = this;
         createConfigs();
+        Texts.load(this);
         loadConfigs();
         initWhistle();
         initStones();
@@ -244,11 +245,11 @@ public class TFMCCore extends JavaPlugin{
     public void sendResourcePack(org.bukkit.entity.Player player) {
         // The join gate's required request, fallback included, must not be replaced.
         if (requiredPacks != null && requiredPacks.loading(player.getUniqueId()))
-            player.sendMessage("Your resource pack is already loading.");
+            Texts.send(player, "pack.already-loading");
         else if (multipartPacks != null) multipartPacks.send(player);
         else if (getServer().getPluginManager().isPluginEnabled("ItemsAdder"))
             dev.lone.itemsadder.api.ItemsAdder.applyResourcepack(player);
-        else player.sendMessage("TFMC resource pack is currently unavailable.");
+        else Texts.send(player, "pack.unavailable");
     }
 
     /** Retries the required pack only for an online player whose current attempt failed. */

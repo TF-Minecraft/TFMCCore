@@ -16,24 +16,3 @@ settings:
   max-length: 100            # Raw input chars, colour codes count
   prompt-timeout-seconds: 60
   max-lore-lines: 10         # Max lore lines stones can add to one item; its own lore does not count
-
-# Messages (& colour codes and &#RRGGBB hex, empty = don't send)
-messages:
-  prompt-lore: "&aType the lore line in chat (&e%timeout%s&a), or &eclear&a to remove all lore. Type &ccancel&a to abort."
-  prompt-name: "&aType the new item name in chat (&e%timeout%s&a). Type &ccancel&a to abort."
-  applied-lore: "&aLore added."
-  applied-name: "&aItem renamed."
-  cleared-lore: "&aLore cleared."
-  no-lore: "&cThis item has no lore to clear. Stone refunded."
-  pick-colour: "&aClick a colour above, or type one in chat (&6gold&a, &#ff8800#ff8800&a). Type &ccancel&a to abort."
-  invalid-colour: "&cUnknown colour. Click one above, or type a name like &6gold&c or a hex like &f#ff8800&c."
-  cancelled: "&7Cancelled, stone refunded."
-  timeout: "&7Timed out, stone refunded."
-  item-moved: "&cThe target item moved. Stone refunded."
-  empty: "&cText cannot be empty. Stone refunded."
-  too-long: "&cMax &e%max%&c characters. Stone refunded."
-  too-many-lines: "&cThis item already has &e%max%&c lorestone lines. Stone refunded."
-  cannot-apply: "&cYou can't use a stone on that item."
-  stacked: "&cUnstack the item first — stones apply to a single item."
-  expired: "&7That prompt already ended."
-  gave: "&aGave &e%amount%x %stone%&a to &e%player%&a."

@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import net.tfminecraft.tfmccore.stats.*;
+import net.tfminecraft.tfmccore.testsupport.Said;
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.command.CommandSender;
@@ -16,11 +17,11 @@ import org.junit.jupiter.api.*;
 import org.mockito.MockedStatic;
 
 class StatsCommandCoverageTest {
+  @org.junit.jupiter.api.extension.RegisterExtension final Said said = new Said();
   private final StatsCommand command = new StatsCommand();
   private final StatManager manager = mock(StatManager.class);
   private final Player player = mock(Player.class);
   private final UUID playerId = UUID.randomUUID();
-  private final List<String> messages = new ArrayList<>();
   private MockedStatic<StatManager> managers;
   private MockedStatic<StatCategoryRegistry> registry;
   private MockedStatic<Bukkit> bukkit;
@@ -44,7 +45,6 @@ class StatsCommandCoverageTest {
     bukkit = mockStatic(Bukkit.class);
     when(player.getUniqueId()).thenReturn(playerId);
     when(player.getName()).thenReturn("Alice");
-    capture(player);
   }
 
   @AfterEach
@@ -54,30 +54,19 @@ class StatsCommandCoverageTest {
     managers.close();
   }
 
-  private void capture(CommandSender sender) {
-    doAnswer(
-            invocation -> {
-              messages.add(invocation.getArgument(0));
-              return null;
-            })
-        .when(sender)
-        .sendMessage(anyString());
-  }
-
   @Test
   void disabledStatsAndInvalidArgumentsExplainWithoutQueryingStorage() {
     managers.when(StatManager::isInitialized).thenReturn(false);
     assertTrue(command.handle(player, new String[] {"vehicles"}));
-    assertEquals(List.of("Stats are not available."), messages);
+    assertEquals(List.of("Stats are not available."), said.only(player));
     managers.when(StatManager::isInitialized).thenReturn(true);
     command.handle(player, new String[0]);
     command.handle(player, new String[] {"missing"});
     assertEquals(
         List.of(
-            "Stats are not available.",
             "Usage: /tcore stats <category> [player]",
             "Unknown stat category: missing"),
-        messages);
+        said.only(player));
     verifyNoInteractions(manager);
   }
 
@@ -86,7 +75,7 @@ class StatsCommandCoverageTest {
     when(manager.getPlayerCategory(playerId, "vehicles"))
         .thenReturn(Map.of("a_stat", 8L, "z_stat", 3L));
     command.handle(player, new String[] {"VEHICLES"});
-    assertEquals(List.of("§eAlice - Vehicles stats:", "  Alpha: 3", "  Zulu: 8"), messages);
+    assertEquals(List.of("Alice - Vehicles stats:", "■ Alpha: 3", "■ Zulu: 8"), said.only(player));
     verify(manager, never()).getServerCategoryTotals(anyString());
   }
 
@@ -96,17 +85,17 @@ class StatsCommandCoverageTest {
     command.handle(player, new String[] {"vehicles"});
     assertEquals(
         List.of(
-            "§eAlice - Vehicles stats:",
+            "Alice - Vehicles stats:",
             "No stats recorded for this category.",
-            "§eServer totals:",
+            "Server totals:",
             "No stats recorded for this category."),
-        messages);
+        said.only(player));
   }
 
   @Test
   void inspectingOtherPlayersRequiresPermissionBeforeResolvingTheirIdentity() {
     command.handle(player, new String[] {"vehicles", "Bob"});
-    assertEquals(List.of("You do not have permission to view other players' stats."), messages);
+    assertEquals(List.of("You do not have permission to view other players' stats."), said.only(player));
     bukkit.verifyNoInteractions();
     verifyNoInteractions(manager);
   }
@@ -123,25 +112,23 @@ class StatsCommandCoverageTest {
     when(manager.getServerCategoryTotals("vehicles"))
         .thenReturn(Map.of("a_stat", 5L, "z_stat", 9L));
     command.handle(player, new String[] {"vehicles", "Bob"});
-    assertEquals("§eRobert - Vehicles stats:", messages.getFirst());
-    assertEquals(List.of("§eServer totals:", "  Alpha: 9", "  Zulu: 5"), messages.subList(2, 5));
-    messages.clear();
+    assertEquals(
+        List.of("Robert - Vehicles stats:", "■ Alpha: 2", "Server totals:", "■ Alpha: 9", "■ Zulu: 5"),
+        said.only(player));
     when(target.getName()).thenReturn(null);
     command.handle(player, new String[] {"vehicles", "Bob"});
-    assertEquals("§eBob - Vehicles stats:", messages.getFirst());
+    assertEquals("Bob - Vehicles stats:", said.only(player).getFirst());
   }
 
   @Test
   void consoleTotalsAndMissingOptionalLabelProvidersUseReadableKeys() {
     CommandSender console = mock(CommandSender.class);
-    capture(console);
     when(manager.getServerCategoryTotals("other")).thenReturn(Map.of("plain_key", 7L));
     command.handle(console, new String[] {"other"});
-    assertEquals(List.of("§eServer totals:", "  Plain Key: 7"), messages);
-    messages.clear();
+    assertEquals(List.of("Server totals:", "■ Plain Key: 7"), said.only(console));
     // The reporting boundary must remain useful if a label provider disappears after resolution.
     registry.when(StatCategoryRegistry::getCategories).thenReturn(List.of());
     command.handle(console, new String[] {"other"});
-    assertEquals(List.of("§eServer totals:", "  Plain Key: 7"), messages);
+    assertEquals(List.of("Server totals:", "■ Plain Key: 7"), said.only(console));
   }
 }

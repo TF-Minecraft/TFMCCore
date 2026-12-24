@@ -17,7 +17,7 @@ import java.util.logging.Logger;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.format.NamedTextColor;
+import net.tfminecraft.tfmccore.testsupport.Said;
 import org.bukkit.Server;
 import org.bukkit.entity.Player;
 import org.bukkit.event.player.PlayerJoinEvent;
@@ -30,6 +30,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 class PackTextureGuardTest {
+  @org.junit.jupiter.api.extension.RegisterExtension final Said said = new Said();
   private static final String ATLAS =
       "tfmc_overlay_63_74/assets/minecraft/textures/entity/equipment/humanoid/leather.png";
   @TempDir Path directory;
@@ -117,16 +118,15 @@ class PackTextureGuardTest {
         + ATLAS + " 16448x64");
     assertEquals(1, tasks.size());
     tasks.getFirst().run();
-    Component warning = Component.text("[TFMC] The resource pack has 1 texture over 16384 px (e.g. "
-        + ATLAS + ", 16448x64). Players on Intel graphics can't load it. See the console.", NamedTextColor.RED);
-    verify(staff).sendMessage(warning);
-    verify(player, never()).sendMessage(any(Component.class));
+    String warning = "The resource pack has textures over 16384 px: 1, such as "
+        + ATLAS + " (16448x64). Players on Intel graphics can't load it. See the console.";
+    said.once(staff, warning);
 
     // The same pack is not scanned or reported again; joining staff are told.
     guard.check();
     verify(logger, times(1)).severe(anyString());
     guard.onJoin(new PlayerJoinEvent(staff, (Component) null));
-    verify(staff, times(2)).sendMessage(warning);
+    said.times(2, staff, warning);
 
     write(Map.of(ATLAS, png(16448, 64), "assets/b/textures/wide.png", png(20000, 8)), 3000);
     guard.check();
@@ -137,7 +137,7 @@ class PackTextureGuardTest {
     guard.check();
     assertTrue(guard.found().isEmpty());
     guard.onJoin(new PlayerJoinEvent(staff, (Component) null));
-    verify(staff, times(2)).sendMessage(warning);
+    said.times(2, staff, warning);
     verify(logger, times(2)).severe(anyString());
 
     guard.close();

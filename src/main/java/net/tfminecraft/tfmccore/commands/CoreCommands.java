@@ -1,6 +1,7 @@
 package net.tfminecraft.tfmccore.commands;
 
 import java.util.Arrays;
+import java.util.List;
 import java.util.Locale;
 
 import org.bukkit.Bukkit;
@@ -11,7 +12,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 
 import net.tfminecraft.tfmccore.TFMCCore;
-import net.tfminecraft.tfmccore.stones.LorestoneConfig;
+import net.tfminecraft.tfmccore.Texts;
 import net.tfminecraft.tfmccore.stones.StoneItems;
 import net.tfminecraft.tfmccore.stones.StoneListener;
 
@@ -20,6 +21,7 @@ public class CoreCommands implements CommandExecutor {
 
     private static final String RELOAD_PERMISSION = "tfmccore.reload";
     private static final String ADMIN_PERMISSION = "tfmccore.admin";
+    private static final String RELOAD_TARGETS = "all|config|drops|stations|stats|whistle|lorestones|tfmc|guide";
 
     private final StatsCommand statsCommand = new StatsCommand();
 
@@ -36,24 +38,24 @@ public class CoreCommands implements CommandExecutor {
 
         if (args[0].equalsIgnoreCase("pack")) {
             if (args.length > 2 || (args.length == 2 && !sender.hasPermission(ADMIN_PERMISSION))) {
-                sender.sendMessage("Usage: /tcore pack (admins may specify a player)");
+                Texts.send(sender, "command.usage-pack");
                 return true;
             }
             Player target = args.length == 2 ? Bukkit.getPlayerExact(args[1]) : sender instanceof Player player ? player : null;
-            if (target == null) sender.sendMessage("Specify an online player: /tcore pack <player>");
+            if (target == null) Texts.send(sender, "command.usage-pack-console");
             else TFMCCore.getInstance().sendResourcePack(target);
             return true;
         }
 
         if (args[0].equalsIgnoreCase("packretry")) {
             if (args.length != 2 || !sender.hasPermission(ADMIN_PERMISSION)) {
-                sender.sendMessage("Usage: /tcore packretry <player>");
+                Texts.send(sender, "command.usage-packretry");
                 return true;
             }
             Player target = Bukkit.getPlayerExact(args[1]);
-            if (target == null) sender.sendMessage(args[1] + " is not online.");
-            else if (TFMCCore.getInstance().retryRequiredPack(target)) sender.sendMessage("Retrying the resource pack for " + target.getName() + ".");
-            else sender.sendMessage(target.getName() + "'s resource pack has not failed.");
+            if (target == null) Texts.send(sender, "staff.not-online", "player", args[1]);
+            else if (TFMCCore.getInstance().retryRequiredPack(target)) Texts.send(sender, "staff.pack-retrying", "player", target.getName());
+            else Texts.send(sender, "staff.pack-not-failed", "player", target.getName());
             return true;
         }
 
@@ -75,7 +77,7 @@ public class CoreCommands implements CommandExecutor {
 
     private boolean handleReload(CommandSender sender, String[] args) {
         if (!canReload(sender)) {
-            sender.sendMessage("You do not have permission to reload TFMCCore.");
+            Texts.send(sender, "command.no-permission");
             return true;
         }
 
@@ -120,15 +122,18 @@ public class CoreCommands implements CommandExecutor {
                 label = "/guide topics";
             }
             default -> {
-                sender.sendMessage("Usage: /tcore reload [all|config|drops|stations|stats|whistle|lorestones|tfmc|guide]");
+                Texts.send(sender, "command.usage-reload", "targets", RELOAD_TARGETS);
                 return true;
             }
         }
 
-        if (ok) {
-            sender.sendMessage("§a[TFMCCore] Reloaded " + label + ".");
-        } else {
-            sender.sendMessage("§c[TFMCCore] Reload failed for " + label + ". Check console.");
+        // The whistle and stone texts used to be read with their own config, so every target rereads them
+        Texts.reload(TFMCCore.getInstance());
+        Texts.send(sender, ok ? "staff.reloaded" : "staff.reload-failed", "what", label);
+        List<String> problems = Texts.problems();
+        if (!problems.isEmpty()) {
+            Texts.send(sender, "staff.problems", "count", problems.size());
+            problems.forEach(problem -> Texts.send(sender, "staff.problem", "problem", problem));
         }
         return true;
     }
@@ -143,11 +148,11 @@ public class CoreCommands implements CommandExecutor {
             return true;
         }
         if (!sender.hasPermission(ADMIN_PERMISSION)) {
-            sender.sendMessage("You do not have permission to use this command.");
+            Texts.send(sender, "command.no-permission");
             return true;
         }
         if (args.length < 2 || !args[1].equalsIgnoreCase("give")) {
-            sender.sendMessage("Usage: /tcore stones give <lorestone|namestone> [player] [amount]");
+            Texts.send(sender, "command.usage-stones");
             return true;
         }
         return handleStonesGive(sender, args);
@@ -156,7 +161,7 @@ public class CoreCommands implements CommandExecutor {
     // /tcore stones give <lorestone|namestone> [player] [amount]
     private boolean handleStonesGive(CommandSender sender, String[] args) {
         if (args.length < 3) {
-            sender.sendMessage("Usage: /tcore stones give <lorestone|namestone> [player] [amount]");
+            Texts.send(sender, "command.usage-stones");
             return true;
         }
 
@@ -166,7 +171,7 @@ public class CoreCommands implements CommandExecutor {
         } else if (args[2].equalsIgnoreCase("namestone")) {
             kind = StoneItems.Kind.NAME;
         } else {
-            sender.sendMessage("Unknown stone: " + args[2]);
+            Texts.send(sender, "staff.unknown-stone", "stone", args[2]);
             return true;
         }
 
@@ -174,13 +179,13 @@ public class CoreCommands implements CommandExecutor {
         if (args.length >= 4) {
             target = Bukkit.getPlayerExact(args[3]);
             if (target == null) {
-                sender.sendMessage("Player not found: " + args[3]);
+                Texts.send(sender, "staff.unknown-player", "player", args[3]);
                 return true;
             }
         } else if (sender instanceof Player player) {
             target = player;
         } else {
-            sender.sendMessage("Console must name a player: /tcore stones give <stone> <player> [amount]");
+            Texts.send(sender, "command.usage-stones-console");
             return true;
         }
 
@@ -189,7 +194,7 @@ public class CoreCommands implements CommandExecutor {
             try {
                 amount = Integer.parseInt(args[4]);
             } catch (NumberFormatException ex) {
-                sender.sendMessage("Invalid amount: " + args[4]);
+                Texts.send(sender, "staff.invalid-amount", "amount", args[4]);
                 return true;
             }
             amount = Math.max(1, Math.min(64, amount));
@@ -197,22 +202,20 @@ public class CoreCommands implements CommandExecutor {
 
         StoneItems items = TFMCCore.getStoneItems();
         if (items == null) {
-            sender.sendMessage("Lorestones are not initialised.");
+            Texts.send(sender, "staff.stones-not-ready");
             return true;
         }
 
         ItemStack stone = items.template(kind);
         if (stone == null) {
-            sender.sendMessage("That stone is not configured or could not be resolved.");
+            Texts.send(sender, "staff.stone-unresolved");
             return true;
         }
         stone.setAmount(amount);
         items.giveOrDrop(target, stone);
 
-        items.msg(sender, LorestoneConfig.gaveMessage,
-                "%amount%", String.valueOf(amount),
-                "%stone%", args[2].toLowerCase(),
-                "%player%", target.getName());
+        Texts.send(sender, "staff.stone-given",
+                "amount", amount, "stone", args[2].toLowerCase(), "player", target.getName());
         return true;
     }
 
@@ -221,13 +224,13 @@ public class CoreCommands implements CommandExecutor {
     }
 
     private static void sendUsage(CommandSender sender) {
-        sender.sendMessage("§e/tcore stats <category> [player]");
+        Texts.send(sender, "command.help-stats");
         if (canReload(sender)) {
-            sender.sendMessage("§e/tcore reload [all|config|drops|stations|stats|whistle|lorestones|tfmc|guide]");
+            Texts.send(sender, "command.help-reload", "targets", RELOAD_TARGETS);
         }
         if (sender.hasPermission(ADMIN_PERMISSION)) {
-            sender.sendMessage("§e/tcore stones give <lorestone|namestone> [player] [amount]");
-            sender.sendMessage("§e/tcore packretry <player>");
+            Texts.send(sender, "command.help-stones");
+            Texts.send(sender, "command.help-packretry");
         }
     }
 }

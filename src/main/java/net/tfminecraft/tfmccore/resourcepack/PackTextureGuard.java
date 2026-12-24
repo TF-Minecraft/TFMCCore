@@ -9,8 +9,7 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.util.*;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
-import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.format.NamedTextColor;
+import net.tfminecraft.tfmccore.Texts;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -84,8 +83,9 @@ public final class PackTextureGuard implements Listener, AutoCloseable {
     private void warn(Player player) {
         List<Oversized> current = found;
         if (current.isEmpty() || !player.hasPermission(PERMISSION)) return;
-        player.sendMessage(Component.text("[TFMC] " + summary(current)
-                + " Players on Intel graphics can't load it. See the console.", NamedTextColor.RED));
+        Oversized first = current.getFirst();
+        Texts.send(player, "pack.oversized", "count", current.size(), "limit", limit,
+                "path", first.path(), "size", first.width() + "x" + first.height());
     }
 
     private String summary(List<Oversized> oversized) {

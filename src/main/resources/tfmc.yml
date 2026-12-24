@@ -1,12 +1,13 @@
 # /tfmc player commands. Messages use MiniMessage (https://docs.advntr.dev/minimessage/format).
-# A message may be a single string or a list of lines.
+# A message may be a single string or a list of lines. The shared TFMC colours work too: <text>, <val>, <accent>,
+# <hint>, <muted>, <sep>, <success>, <error>, <warning>, <alarm> and <working>.
 # Commands are run as written, with <player> replaced by the player's name.
 # Changes apply after /tcore reload tfmc.
 
 messages:
-  players-only: "<red>Only players can use this command."
-  cooldown: "<red>You need to wait <yellow><time></yellow> before using this again."
-  failed: "<red>Something went wrong. Please try again or open a Ticket."
+  players-only: "<error>Only players can use this command."
+  cooldown: "<error>You need to wait <val><time></val> before using this again."
+  failed: "<error>Something went wrong. Please try again or open a Ticket."
 
 # Literal paths after /tfmc handled by ConditionalEvents on this server, e.g.
 # ["calendar", "kit iron", "kit iron remove"]. Restart after changing
@@ -20,22 +21,22 @@ tips:
   # Players holding this permission (in the current server context) do not receive chat tips.
   permission: tips.off
   disabled:
-    - "<red>Disabled Chat Tips!"
-    - "<gray><i>Use <#eeeeee>/tfmc tips enable</#eeeeee> to enable them again."
+    - "<text>Disabled Chat Tips!"
+    - "<text>Use <accent>/tfmc tips enable</accent> to enable them again."
   already-disabled:
-    - "<red>Chat Tips are already disabled."
-    - "<gray><i>Use <#eeeeee>/tfmc tips enable</#eeeeee> to enable them again."
+    - "<text>Chat Tips are already disabled."
+    - "<text>Use <accent>/tfmc tips enable</accent> to enable them again."
   enabled:
-    - "<green>Enabled Chat Tips!"
-    - "<gray><i>Use <#eeeeee>/tfmc tips disable</#eeeeee> to disable them again."
+    - "<success>Enabled Chat Tips!"
+    - "<text>Use <accent>/tfmc tips disable</accent> to disable them again."
   already-enabled:
-    - "<green>Chat Tips are already enabled."
-    - "<gray><i>Use <#eeeeee>/tfmc tips disable</#eeeeee> to disable them."
+    - "<text>Chat Tips are already enabled."
+    - "<text>Use <accent>/tfmc tips disable</accent> to disable them."
 
 pack:
   loading:
-    - "<yellow>Loading Resource Pack..."
-    - "<yellow>If you still cannot see the textures, consult the <gold>Discord</gold> FAQ or open a Ticket."
+    - "<text>Loading Resource Pack..."
+    - "<text>If you still cannot see the textures, consult the <accent>Discord</accent> FAQ or open a Ticket."
 
 booster:
   cooldown-seconds: 259200
@@ -59,17 +60,17 @@ booster:
         - ""
         - "<gradient:#803EFC:#C00866:#803EFC>Thank you, <player>, for supporting TFMC!</gradient>"
         - "<gray><i>You can support us on <#eeeeee>patreon.com/c/TFMCRP"
-  denied: "<red>This command only works for <b><gradient:#823FFF:#C20867>Ascended</gradient></b> and <gold><b>Legacy</b></gold> Donators: <gold><click:open_url:'https://www.patreon.com/c/TFMCRP'>https://www.patreon.com/c/TFMCRP</click>"
-  cooldown: "<red>You need to wait <yellow><time></yellow> before boosting again."
+  denied: "<error>This command only works for <gradient:#823FFF:#C20867><b>Ascended</b></gradient> and <gradient:#41FB9C:#10542D><b>Legacy</b></gradient> Donators: <accent><u><click:open_url:'https://www.patreon.com/c/TFMCRP'>https://www.patreon.com/c/TFMCRP</click>"
+  cooldown: "<error>You need to wait <val><time></val> before boosting again."
 
 drinks:
   permissions: [group.legacy, group.ascended, group.gilded, group.noble]
-  # Custom drinks are made on the website. Missing here, the plugin's built-in link is used.
-  message: "<yellow>Design your custom drinks on the website: <gold><click:open_url:'https://www.tfminecraft.net/profile?tab=drinks'>tfminecraft.net/profile</click></gold> (Drinks tab)."
-  denied: "<red>This command only works for <#2991C5><b>Noble</b></#2991C5>, <#FCB619><b>Gilded</b></#FCB619>, <#803EFC><b>Ascended</b></#803EFC> and <gold><b>Legacy</b></gold> Donators: <gold><click:open_url:'https://www.patreon.com/c/TFMCRP'>https://www.patreon.com/c/TFMCRP</click>"
+  # Custom drinks are made on the website. Missing here, tfmc.drinks in messages.yml is used.
+  message: "<text>Design your custom drinks on the website: <accent><u><click:open_url:'https://www.tfminecraft.net/profile?tab=drinks'>tfminecraft.net/profile</click></u></accent> (Drinks tab)."
+  denied: "<error>This command only works for <gradient:#2A93C7:#2224B5><b>Noble</b></gradient>, <gradient:#FFB819:#F05509><b>Gilded</b></gradient>, <gradient:#823FFF:#C20867><b>Ascended</b></gradient> and <gradient:#41FB9C:#10542D><b>Legacy</b></gradient> Donators: <accent><u><click:open_url:'https://www.patreon.com/c/TFMCRP'>https://www.patreon.com/c/TFMCRP</click>"
 
 patreon:
-  message: "<gray><i>You can support us on <#eeeeee><click:open_url:'https://www.patreon.com/c/TFMCRP'>patreon.com/c/TFMCRP</click>"
+  message: "<text>You can support us on <accent><u><click:open_url:'https://www.patreon.com/c/TFMCRP'>patreon.com/c/TFMCRP</click>"
 
 statues:
   commands:
@@ -107,11 +108,11 @@ masks:
 
 map:
   cooldown-seconds: 10
-  message: "<yellow>View the global nations map on: <gold><click:open_url:'https://www.tfminecraft.net/'>https://www.tfminecraft.net/</click>"
+  message: "<text>View the global nations map on: <accent><u><click:open_url:'https://www.tfminecraft.net/'>https://www.tfminecraft.net/</click>"
 
 date:
-  weekday: "<gold>The stars reveal this day as <yellow><name>"
-  month: "<gold>The turning of the seasons brings the month of <yellow><name>"
+  weekday: "<text>The stars reveal this day as <accent><name>"
+  month: "<text>The turning of the seasons brings the month of <accent><name>"
   weekdays:
     MONDAY: Morindas
     TUESDAY: Erindas
@@ -139,7 +140,7 @@ ban:
   # <target> and <reason> come from the command; <player> is the helper issuing the ban.
   commands:
     - "tempban <target> 8h <reason>"
-  message: "<green>Tempbanned <red><target></red> for 8 hours."
+  message: "<success>Tempbanned <val><target></val> for 8 hours."
 
 # /tfmc promote|demote moves the player one step along their highest LuckPerms track: the last
 # one listed here that holds one of their global groups. List tracks lowest first.
@@ -154,10 +155,10 @@ helper-tracks:
     promote-permission: staff.promote
     demote-permission: staff.demote
 track-messages:
-  promoted: "<green>You are now <yellow><group></yellow>."
-  demoted: "<green>You are now <yellow><group></yellow>."
-  removed: "<green>You are no longer on the <yellow><track></yellow> track."
-  failed: "<red>Your status could not be changed."
+  promoted: "<success>You are now <val><group></val>."
+  demoted: "<success>You are now <val><group></val>."
+  removed: "<success>You are no longer on the <val><track></val> track."
+  failed: "<error>Your status could not be changed."
 
 # /tfmc credits is deliberately hidden: it is not in the command tree, so it is never suggested,
 # tab-completed or listed. Each section lists everyone holding one of its LuckPerms tracks' groups
@@ -201,8 +202,8 @@ posters:
 tutorials:
   enabled: false
   cooldown-seconds: 10
-  cleared: "<gray><i>Cleared inventory of items from <name> Tutorial"
-  unknown: "<red>There is no tutorial called <name>."
+  cleared: "<text>Cleared inventory of items from <val><name></val> Tutorial"
+  unknown: "<error>There is no tutorial called <val><name></val>."
   list:
     archaeology:
       name: Archaeology
@@ -308,21 +309,21 @@ parrot:
   fly-speed: 0.01
   disguise: "libsdisguises:disguiseplayer <player> parrot setVariant GRAY setExpires <seconds>s"
   undisguise: "libsdisguises:undisguiseplayer <player>"
-  started: "<gray><i>You are now a <#eeeeee>Parrot"
-  ended: "<gray><i>You are no longer a <#eeeeee>Parrot"
-  already: "<red>You are already a parrot. Use <#eeeeee>/tfmc unparrot</#eeeeee> to stop."
-  not-a-parrot: "<red>You are not a parrot."
-  cooldown: "<red>You need to wait <yellow><time></yellow> before turning into a <#eeeeee><i>Parrot</i></#eeeeee> again."
+  started: "<text>You are now a <val>Parrot"
+  ended: "<text>You are no longer a <val>Parrot"
+  already: "<error>You are already a parrot. Use <accent>/tfmc unparrot</accent> to stop."
+  not-a-parrot: "<error>You are not a parrot."
+  cooldown: "<error>You need to wait <val><time></val> before turning into a <val>Parrot</val> again."
 
 worldboss:
   enabled: false
   info:
-    - "<dark_purple>━━━━━━━━━━━━━━━"
-    - "<aqua><b>TFMC Roleplay World Boss Info"
+    - "<sep>━━━━━━━━━━━━━━━"
+    - "<accent><b>TFMC Roleplay World Boss Info"
     - ""
-    - "<yellow>There are several world bosses in TFMC. These are hard fights that can grant powerful loot. To start a boss fight you will need the corresponding boss ticket. Each person that wants to take part in the fight will need to use one."
+    - "<text>There are several world bosses in TFMC. These are hard fights that can grant powerful loot. To start a boss fight you will need the corresponding boss ticket. Each person that wants to take part in the fight will need to use one."
     - ""
-    - "<yellow>You can get the tickets in the Voting Crates. To use a ticket you will need to right click 2 times (2nd time to confirm). Once you are in the lobby before the fight, wait for everyone before pressing the soul lantern to start the fight."
+    - "<text>You can get the tickets in the Voting Crates. To use a ticket you will need to right click 2 times (2nd time to confirm). Once you are in the lobby before the fight, wait for everyone before pressing the soul lantern to start the fight."
     - ""
-    - "<yellow>Each boss can only be fought by one group at the same time, so if there is no lantern you will need to wait for the current group to finish. There is no cooldown for fighting the different bosses, but you can always run into the danger of dying. (You can always use an Insurance Ticket if you die)."
-    - "<dark_purple>━━━━━━━━━━━━━━━"
+    - "<text>Each boss can only be fought by one group at the same time, so if there is no lantern you will need to wait for the current group to finish. There is no cooldown for fighting the different bosses, but you can always run into the danger of dying. (You can always use an Insurance Ticket if you die)."
+    - "<sep>━━━━━━━━━━━━━━━"

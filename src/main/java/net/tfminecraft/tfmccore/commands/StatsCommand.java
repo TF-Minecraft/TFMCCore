@@ -11,6 +11,7 @@ import org.bukkit.OfflinePlayer;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
+import net.tfminecraft.tfmccore.Texts;
 import net.tfminecraft.tfmccore.stats.StatCategory;
 import net.tfminecraft.tfmccore.stats.StatCategoryRegistry;
 import net.tfminecraft.tfmccore.stats.StatLabelFormatter;
@@ -22,18 +23,18 @@ public final class StatsCommand {
 
     public boolean handle(CommandSender sender, String[] args) {
         if (!StatManager.isInitialized()) {
-            sender.sendMessage("Stats are not available.");
+            Texts.send(sender, "stats.unavailable");
             return true;
         }
 
         if (args.length < 1) {
-            sender.sendMessage("Usage: /tcore stats <category> [player]");
+            Texts.send(sender, "command.usage-stats");
             return true;
         }
 
         String category = resolveCategory(args[0]);
         if (category == null) {
-            sender.sendMessage("Unknown stat category: " + args[0]);
+            Texts.send(sender, "stats.unknown-category", "category", args[0]);
             return true;
         }
 
@@ -41,7 +42,7 @@ public final class StatsCommand {
 
         if (args.length >= 2) {
             if (!sender.hasPermission(ADMIN_PERMISSION)) {
-                sender.sendMessage("You do not have permission to view other players' stats.");
+                Texts.send(sender, "stats.others-denied");
                 return true;
             }
 
@@ -80,29 +81,29 @@ public final class StatsCommand {
             UUID playerUuid,
             StatManager manager) {
         Map<String, Long> stats = manager.getPlayerCategory(playerUuid, category);
-        sender.sendMessage("§e" + playerName + " - " + StatLabelFormatter.formatCategoryTitle(category));
+        Texts.send(sender, "stats.header-player", "player", playerName, "category", StatLabelFormatter.format(category));
 
         if (stats.isEmpty()) {
-            sender.sendMessage("No stats recorded for this category.");
+            Texts.send(sender, "stats.none");
             return;
         }
 
         for (StatLine line : sortStatLines(stats, category)) {
-            sender.sendMessage("  " + line.label + ": " + line.value);
+            Texts.send(sender, "stats.line", "stat", line.label, "value", line.value);
         }
     }
 
     private static void sendServerTotals(CommandSender sender, String category, StatManager manager) {
         Map<String, Long> totals = manager.getServerCategoryTotals(category);
-        sender.sendMessage("§eServer totals:");
+        Texts.send(sender, "stats.header-server");
 
         if (totals.isEmpty()) {
-            sender.sendMessage("No stats recorded for this category.");
+            Texts.send(sender, "stats.none");
             return;
         }
 
         for (StatLine line : sortStatLines(totals, category)) {
-            sender.sendMessage("  " + line.label + ": " + line.value);
+            Texts.send(sender, "stats.line", "stat", line.label, "value", line.value);
         }
     }
 

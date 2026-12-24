@@ -39,9 +39,9 @@ import com.mojang.brigadier.tree.LiteralCommandNode;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
 import io.papermc.paper.command.brigadier.Commands;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
+import net.tfminecraft.tfmccore.Texts;
 import net.tfminecraft.tfmccore.util.TextUtil;
 
 /**
@@ -52,14 +52,11 @@ public final class TfmcCommand {
 
     public static final String NAME = "tfmc";
     public static final String BOOSTER_COOLDOWN = "booster";
-    static final String DRINKS_MESSAGE = "<yellow>Design your custom drinks on the website: "
-            + "<gold><click:open_url:'https://www.tfminecraft.net/profile?tab=drinks'>tfminecraft.net/profile</click></gold> (Drinks tab).";
 
     private record ParrotFlight(TfmcActions.FlightState previous, Runnable cancelExpiry) {}
 
     private static final Logger LOGGER = Logger.getLogger("TFMCCore");
     private static final Pattern PLAYER_NAME = Pattern.compile("[A-Za-z0-9_]{1,16}");
-    private static final MiniMessage MINI = MiniMessage.miniMessage();
 
     private final TfmcConfig config;
     private final TfmcCooldowns cooldowns;
@@ -231,7 +228,7 @@ public final class TfmcCommand {
         cooldowns.markUsed(BOOSTER_COOLDOWN, player.getUniqueId());
         runConsole(player, config.lines("booster.commands"));
         for (String line : config.lines("booster.tiers." + tier.get() + ".broadcast")) {
-            actions.broadcast(MINI.deserialize(line, Placeholder.unparsed("player", player.getName())));
+            actions.broadcast(Texts.line(line, Placeholder.unparsed("player", player.getName())));
         }
     }
 
@@ -242,9 +239,10 @@ public final class TfmcCommand {
             return;
         }
         // Custom drinks are made on the website; /drinkbuilder is an admin command
-        List<String> lines = config.lines("drinks.message");
-        for (String line : lines.isEmpty() ? List.of(DRINKS_MESSAGE) : lines) {
-            player.sendMessage(MINI.deserialize(line));
+        if (config.lines("drinks.message").isEmpty()) {
+            Texts.send(player, "tfmc.drinks");
+        } else {
+            send(player, "drinks.message");
         }
     }
 
@@ -289,7 +287,7 @@ public final class TfmcCommand {
         CommandSender sender = context.getSource().getSender();
         String target = StringArgumentType.getString(context, "player");
         if (!PLAYER_NAME.matcher(target).matches()) {
-            sender.sendMessage(MINI.deserialize("<red>That is not a valid player name."));
+            Texts.send(sender, "tfmc.invalid-player");
             return 0;
         }
         String reason = TextUtil.sanitize(rawReason);
@@ -298,7 +296,7 @@ public final class TfmcCommand {
                     .replace("<player>", sender.getName()).trim());
         }
         for (String line : config.lines("ban.message")) {
-            sender.sendMessage(MINI.deserialize(line, Placeholder.unparsed("target", target)));
+            sender.sendMessage(Texts.line(line, Placeholder.unparsed("target", target)));
         }
         return Command.SINGLE_SUCCESS;
     }
@@ -390,7 +388,7 @@ public final class TfmcCommand {
                 .findFirst()
                 .ifPresentOrElse(
                         poster -> actions.playerCommand(player, poster.getValue()),
-                        () -> player.sendMessage(MINI.deserialize("<red>There is no poster called <name>.", Placeholder.unparsed("name", name))));
+                        () -> Texts.send(player, "tfmc.unknown-poster", "name", name));
     }
 
     /** One block of /tfmc credits: its key, title and the LuckPerms tracks whose members it lists. */
@@ -487,11 +485,11 @@ public final class TfmcCommand {
             Component line = Component.empty();
             for (int n = 0; n < names.size(); n++) {
                 if (n > 0) {
-                    line = line.append(MINI.deserialize(separator));
+                    line = line.append(Texts.line(separator));
                 }
-                line = line.append(MINI.deserialize(nameFormat, Placeholder.unparsed("name", names.get(n))));
+                line = line.append(Texts.line(nameFormat, Placeholder.unparsed("name", names.get(n))));
             }
-            player.sendMessage(MINI.deserialize(section.title()));
+            player.sendMessage(Texts.line(section.title()));
             player.sendMessage(line);
         }
         send(player, "credits.extra");
@@ -531,7 +529,7 @@ public final class TfmcCommand {
 
     private void send(CommandSender sender, String path, TagResolver... placeholders) {
         for (String line : config.lines(path)) {
-            sender.sendMessage(MINI.deserialize(line, placeholders));
+            sender.sendMessage(Texts.line(line, placeholders));
         }
     }
 

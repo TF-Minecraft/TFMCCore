@@ -1,5 +1,6 @@
 package net.tfminecraft.tfmccore.guide;
 
+import net.tfminecraft.tfmccore.Texts;
 import java.util.Locale;
 import java.util.function.BiPredicate;
 
@@ -15,7 +16,6 @@ import io.papermc.paper.command.brigadier.Commands;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.event.HoverEvent;
-import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.text.minimessage.tag.Tag;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
@@ -29,8 +29,6 @@ public final class GuideCommand {
     public static final String NAME = "guide";
     public static final String PERMISSION = "tfmccore.guide";
     public static final String DESCRIPTION = "Links to the Gameplay Guide on the website";
-
-    private static final MiniMessage MINI = MiniMessage.miniMessage();
 
     private final GuideConfig config;
     private final BiPredicate<CommandSender, String> search;
@@ -93,16 +91,16 @@ public final class GuideCommand {
         TagResolver clicks = TagResolver.resolver(
                 TagResolver.resolver("open", Tag.styling(
                         ClickEvent.openUrl(topic.url()),
-                        HoverEvent.showText(MINI.deserialize(config.line(hover), fields)))),
+                        HoverEvent.showText(Texts.line(config.line(hover), fields)))),
                 TagResolver.resolver("suggest", Tag.styling(
                         ClickEvent.suggestCommand("/" + NAME + " " + topic.id()),
-                        HoverEvent.showText(MINI.deserialize(config.line("suggest-hover"), fields)))));
-        return MINI.deserialize(config.line(format), fields, clicks);
+                        HoverEvent.showText(Texts.line(config.line("suggest-hover"), fields)))));
+        return Texts.line(config.line(format), fields, clicks);
     }
 
     private void send(CommandSender sender, String key, TagResolver placeholders) {
         for (String line : config.lines(key)) {
-            sender.sendMessage(MINI.deserialize(line, placeholders));
+            sender.sendMessage(Texts.line(line, placeholders));
         }
     }
 

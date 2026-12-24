@@ -1,5 +1,6 @@
 package net.tfminecraft.tfmccore.guide;
 
+import net.tfminecraft.tfmccore.Texts;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -19,7 +20,6 @@ import org.bukkit.plugin.Plugin;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.event.HoverEvent;
-import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.text.minimessage.tag.Tag;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
@@ -37,7 +37,6 @@ public final class GuideSearch implements AutoCloseable {
     /** The same question again this soon gets no second copy of the same link. */
     private static final long REPEAT_MILLIS = 60_000;
     private static final int REMEMBERED_PLAYERS = 500;
-    private static final MiniMessage MINI = MiniMessage.miniMessage();
 
     private record Hint(String question, String path, long at) {}
 
@@ -161,8 +160,8 @@ public final class GuideSearch implements AutoCloseable {
         String url = guide.baseUrl() + entry.path();
         TagResolver fields = TagResolver.resolver(Placeholder.unparsed("title", entry.title()),
                 Placeholder.unparsed("url", url), Placeholder.unparsed("query", query));
-        return MINI.deserialize(settings.message(key), fields, TagResolver.resolver("open", Tag.styling(
-                ClickEvent.openUrl(url), HoverEvent.showText(MINI.deserialize(settings.message("link-hover"), fields)))));
+        return Texts.line(settings.message(key), fields, TagResolver.resolver("open", Tag.styling(
+                ClickEvent.openUrl(url), HoverEvent.showText(Texts.line(settings.message("link-hover"), fields)))));
     }
 
     private static String shortened(String text) {

@@ -20,6 +20,7 @@ import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.scheduler.BukkitTask;
 
 import net.tfminecraft.tfmccore.TFMCCore;
+import net.tfminecraft.tfmccore.Texts;
 import net.tfminecraft.tfmccore.stones.StoneItems.Kind;
 import net.tfminecraft.tfmccore.util.TextUtil;
 import net.tfminecraft.tlibs.event.MMOItemRebuildEvent;
@@ -30,6 +31,8 @@ import net.tfminecraft.tlibs.event.MMOItemRebuildEvent;
 // acts on it, so a stone is never refunded twice.
 // ====================================
 public class StoneListener implements Listener {
+
+    private static final String HEX_EXAMPLE = "#ff8800";
 
     // Snapshot of the target lets us notice the item being moved while the player types.
     // text is the typed name while a namestone waits for its colour, null before that.
@@ -98,13 +101,13 @@ public class StoneListener implements Listener {
 
         if (items.isBlacklisted(target)) {
             event.setCancelled(true);
-            items.msg(player, LorestoneConfig.cannotApplyMessage);
+            Texts.send(player, "stones.cannot-apply");
             return;
         }
 
         if (target.getAmount() > 1) {
             event.setCancelled(true);
-            items.msg(player, LorestoneConfig.stackedMessage);
+            Texts.send(player, "stones.stacked");
             return;
         }
 
@@ -120,15 +123,13 @@ public class StoneListener implements Listener {
 
         long seconds = Math.max(1, LorestoneConfig.promptTimeoutSeconds);
         BukkitTask timeout = plugin.getServer().getScheduler()
-                .runTaskLater(plugin, () -> abort(player, LorestoneConfig.timeoutMessage), seconds * 20L);
+                .runTaskLater(plugin, () -> abort(player, "stones.timeout"), seconds * 20L);
 
         // getSlot(), not getRawSlot(): the clicked inventory is the player inventory.
         pending.put(player.getUniqueId(),
                 new Pending(kind, event.getSlot(), target.clone(), one, timeout, null));
 
-        items.msg(player,
-                kind == Kind.LORE ? LorestoneConfig.promptLoreMessage : LorestoneConfig.promptNameMessage,
-                "%timeout%", String.valueOf(seconds));
+        Texts.send(player, kind == Kind.LORE ? "stones.prompt-lore" : "stones.prompt-name", "timeout", seconds);
     }
 
     // Retain Bukkit chat-event ordering and String message semantics for existing integrations.
@@ -203,7 +204,7 @@ public class StoneListener implements Listener {
     public void chooseColour(Player player, String input) {
         Pending pd = pending.get(player.getUniqueId());
         if (pd == null || pd.text() == null) {
-            items.msg(player, LorestoneConfig.expiredMessage);
+            Texts.send(player, "stones.expired");
             return;
         }
         apply(player, input, pd);
@@ -218,7 +219,7 @@ public class StoneListener implements Listener {
         // before the name was processed still answers the colour step, but never a new prompt.
         Pending pd = pending.get(player.getUniqueId());
         if (pd == null || pd.timeout() != queued.timeout()) {
-            items.msg(player, LorestoneConfig.expiredMessage);
+            Texts.send(player, "stones.expired");
             return;
         }
 
@@ -226,7 +227,7 @@ public class StoneListener implements Listener {
 
         if (text.equalsIgnoreCase("cancel")) {
             end(player, pd);
-            refund(player, pd, LorestoneConfig.cancelledMessage);
+            refund(player, pd, "stones.cancelled");
             return;
         }
 
@@ -234,7 +235,7 @@ public class StoneListener implements Listener {
         if (pd.text() != null) {
             String code = StoneColours.code(text);
             if (code == null) {
-                items.msg(player, LorestoneConfig.invalidColourMessage);
+                Texts.send(player, "stones.invalid-colour", "hex", HEX_EXAMPLE);
                 return;
             }
             end(player, pd);
@@ -244,7 +245,7 @@ public class StoneListener implements Listener {
 
         if (text.isBlank()) {
             end(player, pd);
-            refund(player, pd, LorestoneConfig.emptyMessage);
+            refund(player, pd, "stones.empty");
             return;
         }
 
@@ -253,7 +254,7 @@ public class StoneListener implements Listener {
         int max = LorestoneConfig.maxLength;
         if (!clear && text.length() > max) {
             end(player, pd);
-            refund(player, pd, LorestoneConfig.tooLongMessage, "%max%", String.valueOf(max));
+            refund(player, pd, "stones.too-long", "max", max);
             return;
         }
 
@@ -262,7 +263,7 @@ public class StoneListener implements Listener {
             pending.replace(player.getUniqueId(), pd,
                     new Pending(pd.kind(), pd.slot(), pd.snapshot(), pd.stone(), pd.timeout(), text));
             player.sendMessage(StoneColours.palette());
-            items.msg(player, LorestoneConfig.pickColourMessage);
+            Texts.send(player, "stones.pick-colour", "hex", HEX_EXAMPLE);
             return;
         }
 
@@ -282,13 +283,13 @@ public class StoneListener implements Listener {
         PlayerInventory inventory = player.getInventory();
         ItemStack current = inventory.getItem(pd.slot());
         if (current == null || current.getAmount() != 1 || !current.isSimilar(pd.snapshot())) {
-            refund(player, pd, LorestoneConfig.itemMovedMessage);
+            refund(player, pd, "stones.item-moved");
             return;
         }
 
         ItemMeta meta = current.getItemMeta();
         if (meta == null) {
-            refund(player, pd, LorestoneConfig.itemMovedMessage);
+            refund(player, pd, "stones.item-moved");
             return;
         }
 
@@ -304,28 +305,28 @@ public class StoneListener implements Listener {
 
         if (pd.kind() == Kind.LORE && text.equalsIgnoreCase("clear")) {
             if (!meta.hasLore()) {
-                refund(player, pd, LorestoneConfig.noLoreMessage);
+                refund(player, pd, "stones.no-lore");
                 return;
             }
             meta.setLore(null);
             stoneLines = List.of();
-            applied = LorestoneConfig.clearedLoreMessage;
+            applied = "stones.cleared-lore";
         } else if (pd.kind() == Kind.LORE) {
             List<String> lore = meta.hasLore() ? new ArrayList<>(meta.getLore()) : new ArrayList<>();
             lore.replaceAll(l -> l.startsWith("§r") ? l : "§r" + l);
             int maxLines = LorestoneConfig.maxLoreLines;
             stoneLines = new ArrayList<>(StoneLines.of(current));
             if (stoneLines.size() >= maxLines) {
-                refund(player, pd, LorestoneConfig.tooManyLinesMessage, "%max%", String.valueOf(maxLines));
+                refund(player, pd, "stones.too-many-lines", "max", maxLines);
                 return;
             }
             lore.add(formatted);
             meta.setLore(lore);
             stoneLines.add(formatted);
-            applied = LorestoneConfig.appliedLoreMessage;
+            applied = "stones.applied-lore";
         } else {
             meta.setDisplayName(formatted);
-            applied = LorestoneConfig.appliedNameMessage;
+            applied = "stones.applied-name";
         }
 
         current.setItemMeta(meta);
@@ -333,23 +334,23 @@ public class StoneListener implements Listener {
             current = StoneLines.remember(current, stoneLines);
         }
         inventory.setItem(pd.slot(), current);
-        items.msg(player, applied);
+        Texts.send(player, applied);
     }
 
-    // Ends a prompt without applying anything. A null message stays silent (quit, shutdown).
-    private void abort(Player player, String message) {
+    // Ends a prompt without applying anything. A null key stays silent (quit, shutdown).
+    private void abort(Player player, String key) {
         Pending pd = pending.remove(player.getUniqueId());
         if (pd == null) {
             return;
         }
         pd.timeout().cancel();
-        refund(player, pd, message);
+        refund(player, pd, key);
     }
 
-    private void refund(Player player, Pending pd, String message, String... pairs) {
+    private void refund(Player player, Pending pd, String key, Object... values) {
         items.giveOrDrop(player, pd.stone());
-        if (message != null) {
-            items.msg(player, message, pairs);
+        if (key != null) {
+            Texts.send(player, key, values);
         }
     }
 

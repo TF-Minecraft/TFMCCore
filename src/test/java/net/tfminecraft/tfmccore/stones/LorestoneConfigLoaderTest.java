@@ -25,24 +25,6 @@ class LorestoneConfigLoaderTest {
     private int maxLength;
     private int promptTimeoutSeconds;
     private int maxLoreLines;
-    private String promptLoreMessage;
-    private String promptNameMessage;
-    private String appliedLoreMessage;
-    private String appliedNameMessage;
-    private String cancelledMessage;
-    private String timeoutMessage;
-    private String itemMovedMessage;
-    private String emptyMessage;
-    private String tooLongMessage;
-    private String tooManyLinesMessage;
-    private String cannotApplyMessage;
-    private String stackedMessage;
-    private String expiredMessage;
-    private String gaveMessage;
-    private String clearedLoreMessage;
-    private String noLoreMessage;
-    private String pickColourMessage;
-    private String invalidColourMessage;
 
     @BeforeEach
     void saveConfig() {
@@ -53,24 +35,6 @@ class LorestoneConfigLoaderTest {
         maxLength = LorestoneConfig.maxLength;
         promptTimeoutSeconds = LorestoneConfig.promptTimeoutSeconds;
         maxLoreLines = LorestoneConfig.maxLoreLines;
-        promptLoreMessage = LorestoneConfig.promptLoreMessage;
-        promptNameMessage = LorestoneConfig.promptNameMessage;
-        appliedLoreMessage = LorestoneConfig.appliedLoreMessage;
-        appliedNameMessage = LorestoneConfig.appliedNameMessage;
-        cancelledMessage = LorestoneConfig.cancelledMessage;
-        timeoutMessage = LorestoneConfig.timeoutMessage;
-        itemMovedMessage = LorestoneConfig.itemMovedMessage;
-        emptyMessage = LorestoneConfig.emptyMessage;
-        tooLongMessage = LorestoneConfig.tooLongMessage;
-        tooManyLinesMessage = LorestoneConfig.tooManyLinesMessage;
-        cannotApplyMessage = LorestoneConfig.cannotApplyMessage;
-        stackedMessage = LorestoneConfig.stackedMessage;
-        expiredMessage = LorestoneConfig.expiredMessage;
-        gaveMessage = LorestoneConfig.gaveMessage;
-        clearedLoreMessage = LorestoneConfig.clearedLoreMessage;
-        noLoreMessage = LorestoneConfig.noLoreMessage;
-        pickColourMessage = LorestoneConfig.pickColourMessage;
-        invalidColourMessage = LorestoneConfig.invalidColourMessage;
     }
 
     @org.junit.jupiter.api.AfterEach
@@ -81,24 +45,24 @@ class LorestoneConfigLoaderTest {
         LorestoneConfig.maxLength = maxLength;
         LorestoneConfig.promptTimeoutSeconds = promptTimeoutSeconds;
         LorestoneConfig.maxLoreLines = maxLoreLines;
-        LorestoneConfig.promptLoreMessage = promptLoreMessage;
-        LorestoneConfig.promptNameMessage = promptNameMessage;
-        LorestoneConfig.appliedLoreMessage = appliedLoreMessage;
-        LorestoneConfig.appliedNameMessage = appliedNameMessage;
-        LorestoneConfig.cancelledMessage = cancelledMessage;
-        LorestoneConfig.timeoutMessage = timeoutMessage;
-        LorestoneConfig.itemMovedMessage = itemMovedMessage;
-        LorestoneConfig.emptyMessage = emptyMessage;
-        LorestoneConfig.tooLongMessage = tooLongMessage;
-        LorestoneConfig.tooManyLinesMessage = tooManyLinesMessage;
-        LorestoneConfig.cannotApplyMessage = cannotApplyMessage;
-        LorestoneConfig.stackedMessage = stackedMessage;
-        LorestoneConfig.expiredMessage = expiredMessage;
-        LorestoneConfig.gaveMessage = gaveMessage;
-        LorestoneConfig.clearedLoreMessage = clearedLoreMessage;
-        LorestoneConfig.noLoreMessage = noLoreMessage;
-        LorestoneConfig.pickColourMessage = pickColourMessage;
-        LorestoneConfig.invalidColourMessage = invalidColourMessage;
+    }
+
+    @Test
+    void anOldFileWithTextsLoadsAndSaysTheyMoved() throws IOException {
+        Path configPath = tempDir.resolve("lorestones-config.yml");
+        Files.writeString(configPath, "messages: {cancelled: '&aOld.'}");
+        var plugin = org.mockito.Mockito.mock(net.tfminecraft.tfmccore.TFMCCore.class);
+        var logger = org.mockito.Mockito.mock(java.util.logging.Logger.class);
+        org.mockito.Mockito.when(plugin.getLogger()).thenReturn(logger);
+        try (var core = org.mockito.Mockito.mockStatic(net.tfminecraft.tfmccore.TFMCCore.class)) {
+            core.when(net.tfminecraft.tfmccore.TFMCCore::getInstance).thenReturn(plugin);
+            assertTrue(LorestoneConfigLoader.load(configPath.toFile()));
+            Files.writeString(configPath, "settings: {}");
+            assertTrue(LorestoneConfigLoader.load(configPath.toFile()));
+        }
+        org.mockito.Mockito.verify(logger)
+                .info("lorestones-config.yml: its messages section can be removed; these texts are now in messages.yml.");
+        org.mockito.Mockito.verifyNoMoreInteractions(logger);
     }
 
     @Test
@@ -144,24 +108,6 @@ class LorestoneConfigLoaderTest {
         assertEquals(200, LorestoneConfig.maxLength);
         assertEquals(30, LorestoneConfig.promptTimeoutSeconds);
         assertEquals(5, LorestoneConfig.maxLoreLines);
-        assertEquals("&aLore?", LorestoneConfig.promptLoreMessage);
-        assertEquals("&aName?", LorestoneConfig.promptNameMessage);
-        assertEquals("&aLore applied.", LorestoneConfig.appliedLoreMessage);
-        assertEquals("&aName applied.", LorestoneConfig.appliedNameMessage);
-        assertEquals("&7Cancelled.", LorestoneConfig.cancelledMessage);
-        assertEquals("&7Timed out.", LorestoneConfig.timeoutMessage);
-        assertEquals("&cMoved.", LorestoneConfig.itemMovedMessage);
-        assertEquals("&cEmpty.", LorestoneConfig.emptyMessage);
-        assertEquals("&cToo long.", LorestoneConfig.tooLongMessage);
-        assertEquals("&cToo many lines.", LorestoneConfig.tooManyLinesMessage);
-        assertEquals("&cCannot apply.", LorestoneConfig.cannotApplyMessage);
-        assertEquals("&cStacked.", LorestoneConfig.stackedMessage);
-        assertEquals("&7Expired.", LorestoneConfig.expiredMessage);
-        assertEquals("&aGave.", LorestoneConfig.gaveMessage);
-        assertEquals("&aCleared.", LorestoneConfig.clearedLoreMessage);
-        assertEquals("&cNo lore.", LorestoneConfig.noLoreMessage);
-        assertEquals("&aColour?", LorestoneConfig.pickColourMessage);
-        assertEquals("&cBad colour.", LorestoneConfig.invalidColourMessage);
     }
 
     @Test

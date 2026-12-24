@@ -11,6 +11,7 @@ import java.util.*;
 import java.util.concurrent.*;
 import net.kyori.adventure.resource.*;
 import net.kyori.adventure.text.Component;
+import net.tfminecraft.tfmccore.Texts;
 import org.bukkit.Bukkit;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
@@ -116,12 +117,12 @@ public final class MultipartPackService implements Listener, AutoCloseable {
     public void send(Player player) {
         if (closed || !player.isOnline()) return;
         if (requests.containsKey(player.getUniqueId())) {
-            player.sendMessage(Component.text("Your resource pack is already loading.")); return;
+            Texts.send(player, "pack.already-loading"); return;
         }
         long now = System.nanoTime();
         Long previous = cooldown.get(player.getUniqueId());
         if (previous != null && now - previous < TimeUnit.SECONDS.toNanos(15)) {
-            player.sendMessage(Component.text("Please wait before requesting the resource pack again.")); return;
+            Texts.send(player, "pack.wait"); return;
         }
         cooldown.put(player.getUniqueId(), now);
         PackPublisher.Bundle bundle = current;
@@ -146,7 +147,7 @@ public final class MultipartPackService implements Listener, AutoCloseable {
         PackPublisher.Bundle bundle = current;
         if (bundle == null) { standard.send(player, once); return; }
         boolean retry = requiredSent.put(player.getUniqueId(), player) == player;
-        send(player, bundle, true, StandardPackFallback.PROMPT, retry ? Ids.FRESH : Ids.REQUIRED,
+        send(player, bundle, true, Texts.packPrompt(), retry ? Ids.FRESH : Ids.REQUIRED,
                 () -> once.accept(true), () -> once.accept(false), () -> standard.send(player, once));
     }
 
@@ -197,7 +198,7 @@ public final class MultipartPackService implements Listener, AutoCloseable {
             Bukkit.getScheduler().runTaskLater(plugin, () -> {
                 if (requests.remove(player.getUniqueId(), request) && player.isOnline()) {
                     player.removeResourcePacks(tracker.ids());
-                    player.sendMessage(Component.text("Resource-pack loading timed out. Trying the standard pack."));
+                    Texts.send(player, "pack.timed-out");
                     fallback.run();
                 }
             }, 20L * 180);
@@ -225,7 +226,7 @@ public final class MultipartPackService implements Listener, AutoCloseable {
             plugin.getLogger().warning("Multipart pack " + status + " for " + player.getName());
             // Respect an explicit decline; do not immediately prompt again.
             if (status != ResourcePackStatus.DECLINED && status != ResourcePackStatus.DISCARDED) {
-                player.sendMessage(Component.text("Could not load the split pack. Trying the standard pack."));
+                Texts.send(player, "pack.failed");
                 fallback.run();
             } else declined.run();
         }

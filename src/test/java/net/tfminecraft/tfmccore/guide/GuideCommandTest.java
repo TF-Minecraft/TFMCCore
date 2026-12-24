@@ -62,7 +62,7 @@ class GuideCommandTest {
         assertEquals(1 + config.topics().size(), messages.size());
         assertEquals("Gameplay Guide | Click a topic to open its page on the website.", plain(messages.get(0)));
         Component factions = messages.get(1 + ids().indexOf("factions"));
-        assertEquals(" » Factions [/guide factions]", plain(factions));
+        assertEquals(" ■ Factions [/guide factions]", plain(factions));
         assertEquals(List.of(ClickEvent.openUrl(WIKI + "/factions"), ClickEvent.suggestCommand("/guide factions")),
                 clicks(factions));
         assertEquals(List.of("Join or found a faction, claim provinces, earn prestige and titles, and run its government.",
@@ -100,7 +100,7 @@ class GuideCommandTest {
 
         assertEquals("There is no guide topic called dragons.", plain(messages.get(0)));
         assertEquals(2 + config.topics().size(), messages.size());
-        assertEquals(" » Overview [/guide overview]", plain(messages.get(2)));
+        assertEquals(" ■ Overview [/guide overview]", plain(messages.get(2)));
     }
 
     @Test

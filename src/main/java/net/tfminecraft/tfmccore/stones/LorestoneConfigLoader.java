@@ -33,25 +33,17 @@ public final class LorestoneConfigLoader {
                 config.getInt("settings.prompt-timeout-seconds", LorestoneConfig.promptTimeoutSeconds)));
         LorestoneConfig.maxLoreLines = Math.max(1, Math.min(64,
                 config.getInt("settings.max-lore-lines", LorestoneConfig.maxLoreLines)));
-        LorestoneConfig.promptLoreMessage = config.getString("messages.prompt-lore", LorestoneConfig.promptLoreMessage);
-        LorestoneConfig.promptNameMessage = config.getString("messages.prompt-name", LorestoneConfig.promptNameMessage);
-        LorestoneConfig.appliedLoreMessage = config.getString("messages.applied-lore", LorestoneConfig.appliedLoreMessage);
-        LorestoneConfig.appliedNameMessage = config.getString("messages.applied-name", LorestoneConfig.appliedNameMessage);
-        LorestoneConfig.clearedLoreMessage = config.getString("messages.cleared-lore", LorestoneConfig.clearedLoreMessage);
-        LorestoneConfig.noLoreMessage = config.getString("messages.no-lore", LorestoneConfig.noLoreMessage);
-        LorestoneConfig.pickColourMessage = config.getString("messages.pick-colour", LorestoneConfig.pickColourMessage);
-        LorestoneConfig.invalidColourMessage = config.getString("messages.invalid-colour", LorestoneConfig.invalidColourMessage);
-        LorestoneConfig.cancelledMessage = config.getString("messages.cancelled", LorestoneConfig.cancelledMessage);
-        LorestoneConfig.timeoutMessage = config.getString("messages.timeout", LorestoneConfig.timeoutMessage);
-        LorestoneConfig.itemMovedMessage = config.getString("messages.item-moved", LorestoneConfig.itemMovedMessage);
-        LorestoneConfig.emptyMessage = config.getString("messages.empty", LorestoneConfig.emptyMessage);
-        LorestoneConfig.tooLongMessage = config.getString("messages.too-long", LorestoneConfig.tooLongMessage);
-        LorestoneConfig.tooManyLinesMessage = config.getString("messages.too-many-lines", LorestoneConfig.tooManyLinesMessage);
-        LorestoneConfig.cannotApplyMessage = config.getString("messages.cannot-apply", LorestoneConfig.cannotApplyMessage);
-        LorestoneConfig.stackedMessage = config.getString("messages.stacked", LorestoneConfig.stackedMessage);
-        LorestoneConfig.expiredMessage = config.getString("messages.expired", LorestoneConfig.expiredMessage);
-        LorestoneConfig.gaveMessage = config.getString("messages.gave", LorestoneConfig.gaveMessage);
+        if (config.contains("messages")) {
+            info("lorestones-config.yml: its messages section can be removed; these texts are now in messages.yml.");
+        }
         return true;
+    }
+
+    private static void info(String message) {
+        TFMCCore instance = TFMCCore.getInstance();
+        if (instance != null) {
+            instance.getLogger().info(message);
+        }
     }
 
     private static void severe(String message) {

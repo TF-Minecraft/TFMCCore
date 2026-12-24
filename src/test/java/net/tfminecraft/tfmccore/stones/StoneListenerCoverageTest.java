@@ -26,6 +26,7 @@ import net.tfminecraft.tlibs.event.MMOItemRebuildEvent;
 import net.tfminecraft.tlibs.event.MMOItemRebuildEvent.RebuildReason;
 import net.tfminecraft.tlibs.objects.api.ItemAPI;
 import net.tfminecraft.tlibs.objects.api.subapi.ItemChecker;
+import net.tfminecraft.tfmccore.testsupport.Said;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Material;
@@ -58,6 +59,7 @@ import net.kyori.adventure.text.Component;
 
 @SuppressWarnings("deprecation")
 class StoneListenerCoverageTest {
+  @org.junit.jupiter.api.extension.RegisterExtension final Said said = new Said();
   private record Scheduled(Runnable callback, BukkitTask task, long ticks) {}
 
   private static final class StackData {
@@ -116,24 +118,6 @@ class StoneListenerCoverageTest {
               max-length: 12
               prompt-timeout-seconds: 3
               max-lore-lines: 3
-            messages:
-              prompt-lore: 'lore prompt %timeout%'
-              prompt-name: 'name prompt %timeout%'
-              applied-lore: 'lore applied'
-              applied-name: 'name applied'
-              cancelled: 'cancelled'
-              timeout: 'timeout'
-              item-moved: 'item moved'
-              empty: 'empty text'
-              too-long: 'length limit %max%'
-              too-many-lines: 'line limit %max%'
-              cannot-apply: 'blacklisted'
-              stacked: 'stacked target'
-              expired: 'expired prompt'
-              cleared-lore: 'lore cleared'
-              no-lore: 'no lore'
-              pick-colour: 'pick colour'
-              invalid-colour: 'bad colour'
             """);
     assertTrue(LorestoneConfigLoader.load(configuration.toFile()));
     plugin = mock(TFMCCore.class);
@@ -240,7 +224,7 @@ class StoneListenerCoverageTest {
     assertEquals(2, remaining.getAmount());
     assertEquals(1, refunds.size());
     assertEquals(1, refunds.getFirst().getAmount());
-    verify(player).sendMessage("expired prompt");
+    said.once(player, "That prompt already ended.");
     verify(timeouts.get(1).task()).cancel();
   }
 
@@ -298,7 +282,7 @@ class StoneListenerCoverageTest {
     verify(inventory, never()).setItem(anyInt(), any());
     assertTrue(timeouts.isEmpty());
     assertTrue(refunds.isEmpty());
-    verify(player, never()).sendMessage(anyString());
+    said.nothing();
   }
 
   @ParameterizedTest
@@ -312,7 +296,7 @@ class StoneListenerCoverageTest {
     assertTrue(timeouts.isEmpty());
     assertTrue(refunds.isEmpty());
     assertSame(target, inventoryContents[7]);
-    verify(player).sendMessage(blocked ? "blacklisted" : "stacked target");
+    said.once(player, blocked ? "You can't use a stone on that item." : "Unstack the item first. Stones apply to a single item.");
   }
 
   @ParameterizedTest
@@ -325,12 +309,12 @@ class StoneListenerCoverageTest {
     else assertEquals(count - 1, cursor.get().getAmount());
     assertEquals(1, timeouts.size());
     assertEquals(60L, timeouts.getFirst().ticks());
-    verify(player).sendMessage(kind == Kind.LORE ? "lore prompt 3" : "name prompt 3");
+    said.once(player, kind == Kind.LORE ? "Type the lore line in chat (3s). Type cancel to abort." : "Type the new item name in chat (3s). Type cancel to abort.");
     verify(target).clone();
     verify(inventory, never()).setItem(anyInt(), any());
     assertTrue(chat("cancel").isCancelled());
     callbacks.getFirst().run();
-    assertRefunded(kind, "cancelled");
+    assertRefunded(kind, "Cancelled, stone refunded.");
     assertEquals(
         count,
         refunds.getFirst().getAmount() + (cursor.get() == null ? 0 : cursor.get().getAmount()));
@@ -349,7 +333,7 @@ class StoneListenerCoverageTest {
     assertEquals(1, timeouts.size());
     assertTrue(chat("cancel").isCancelled());
     callbacks.getFirst().run();
-    assertRefunded(Kind.LORE, "cancelled");
+    assertRefunded(Kind.LORE, "Cancelled, stone refunded.");
   }
 
   @ParameterizedTest
@@ -365,7 +349,7 @@ class StoneListenerCoverageTest {
     assertSame(target, inventoryContents[slot]);
     verify(target, atLeastOnce()).setItemMeta(stacks.get(target).meta);
     verify(inventory).setItem(slot, target);
-    verify(player).sendMessage("lore applied");
+    said.once(player, "Lore added.");
     verify(timeouts.getFirst().task()).cancel();
     assertTrue(refunds.isEmpty());
     assertFalse(chat("ordinary chat").isCancelled());
@@ -380,7 +364,7 @@ class StoneListenerCoverageTest {
     assertEquals(
         List.of("§rAlready reset", "§rExisting text", "§rNew line"), stacks.get(target).lore);
     assertTrue(refunds.isEmpty());
-    verify(player).sendMessage("lore applied");
+    said.once(player, "Lore added.");
   }
 
   @Test
@@ -394,7 +378,7 @@ class StoneListenerCoverageTest {
     assertEquals(List.of("untouched lore"), stacks.get(target).lore);
     verify(stacks.get(target).meta, never()).setLore(anyList());
     verify(inventory).setItem(7, target);
-    verify(player).sendMessage("name applied");
+    said.once(player, "Item renamed.");
     assertTrue(refunds.isEmpty());
   }
 
@@ -405,7 +389,7 @@ class StoneListenerCoverageTest {
     begin(Kind.NAME, 1, 7, target);
     chat(message);
     callbacks.getFirst().run();
-    assertRefunded(Kind.NAME, "cancelled");
+    assertRefunded(Kind.NAME, "Cancelled, stone refunded.");
     assertEquals(List.of("unchanged"), stacks.get(target).lore);
     assertNull(stacks.get(target).name);
     verify(inventory, never()).setItem(anyInt(), any());
@@ -418,7 +402,7 @@ class StoneListenerCoverageTest {
     begin(Kind.LORE, 1, 7, target("target", 1, null));
     chat(message);
     callbacks.getFirst().run();
-    assertRefunded(Kind.LORE, "empty text");
+    assertRefunded(Kind.LORE, "Text cannot be empty. Stone refunded.");
     verify(inventory, never()).setItem(anyInt(), any());
   }
 
@@ -427,7 +411,7 @@ class StoneListenerCoverageTest {
     begin(Kind.NAME, 1, 7, target("target", 1, null));
     chat("1234567890123");
     callbacks.getFirst().run();
-    assertRefunded(Kind.NAME, "length limit 12");
+    assertRefunded(Kind.NAME, "Max 12 characters. Stone refunded.");
     verify(inventory, never()).setItem(anyInt(), any());
   }
 
@@ -450,7 +434,7 @@ class StoneListenerCoverageTest {
     chat("New name");
     callbacks.getFirst().run();
     listener.chooseColour(player, "gold");
-    assertRefunded(Kind.NAME, "item moved");
+    assertRefunded(Kind.NAME, "The target item moved. Stone refunded.");
     assertSame(expected, inventoryContents[7]);
     verify(inventory, never()).setItem(anyInt(), any());
     verify(stacks.get(target).meta, never()).setDisplayName(anyString());
@@ -464,7 +448,7 @@ class StoneListenerCoverageTest {
     begin(Kind.LORE, 1, 7, target);
     chat("four");
     callbacks.getFirst().run();
-    assertRefunded(Kind.LORE, "line limit 3");
+    assertRefunded(Kind.LORE, "This item already has 3 lorestone lines. Stone refunded.");
     assertEquals(original, stacks.get(target).lore);
     verify(stacks.get(target).meta, never()).setLore(anyList());
     verify(inventory, never()).setItem(anyInt(), any());
@@ -481,7 +465,7 @@ class StoneListenerCoverageTest {
     assertEquals(5, stacks.get(target).lore.size());
     assertEquals("§rFireforged", stacks.get(target).lore.getLast());
     assertEquals(1, stacks.get(target).stoneLines);
-    verify(player).sendMessage("lore applied");
+    said.once(player, "Lore added.");
     assertTrue(refunds.isEmpty());
   }
 
@@ -591,7 +575,7 @@ class StoneListenerCoverageTest {
     begin(Kind.LORE, 1, 7, target);
     chat("line 4");
     callbacks.getFirst().run();
-    assertRefunded(Kind.LORE, "line limit 3");
+    assertRefunded(Kind.LORE, "This item already has 3 lorestone lines. Stone refunded.");
     assertEquals(List.of("§rline 1", "§rline 2", "§rline 3"), stacks.get(target).lore);
   }
 
@@ -609,7 +593,7 @@ class StoneListenerCoverageTest {
     callbacks.getFirst().run();
     assertNull(stacks.get(target).name, "The name waits for its colour");
     verify(player).sendMessage(any(Component.class));
-    verify(player).sendMessage("pick colour");
+    said.once(player, "Click a colour above, or type one in chat (gold, #ff8800). Type cancel to abort.");
     verify(timeouts.getFirst().task(), never()).cancel();
     if (via.equals("click")) {
       listener.chooseColour(player, colour);
@@ -619,7 +603,7 @@ class StoneListenerCoverageTest {
     }
     assertEquals(name, stacks.get(target).name);
     verify(inventory).setItem(7, target);
-    verify(player).sendMessage("name applied");
+    said.once(player, "Item renamed.");
     verify(timeouts.getFirst().task()).cancel();
     assertTrue(refunds.isEmpty());
     assertFalse(chat("ordinary chat").isCancelled());
@@ -649,7 +633,7 @@ class StoneListenerCoverageTest {
     callbacks.get(1).run();
     assertEquals("§r§cSword", stacks.get(target).name);
     verify(inventory, times(1)).setItem(7, target);
-    verify(player).sendMessage("expired prompt");
+    said.once(player, "That prompt already ended.");
     assertTrue(refunds.isEmpty());
   }
 
@@ -666,7 +650,7 @@ class StoneListenerCoverageTest {
     callbacks.get(1).run();
     assertNull(stacks.get(target).name);
     assertEquals(1, refunds.size());
-    verify(player).sendMessage("expired prompt");
+    said.once(player, "That prompt already ended.");
     assertTrue(chat("Shield").isCancelled(), "The new prompt must survive the stale answer");
   }
 
@@ -678,7 +662,7 @@ class StoneListenerCoverageTest {
     callbacks.getFirst().run();
     chat("sparkly");
     callbacks.get(1).run();
-    verify(player).sendMessage("bad colour");
+    said.once(player, "Unknown colour. Click one above, or type a name like gold or a hex like #ff8800.");
     assertNull(stacks.get(target).name);
     assertTrue(refunds.isEmpty());
     listener.chooseColour(player, "red");
@@ -692,7 +676,7 @@ class StoneListenerCoverageTest {
     chat("Sword");
     callbacks.getFirst().run();
     listener.chooseColour(player, "cancel");
-    assertRefunded(Kind.NAME, "cancelled");
+    assertRefunded(Kind.NAME, "Cancelled, stone refunded.");
     assertNull(stacks.get(target).name);
   }
 
@@ -703,9 +687,9 @@ class StoneListenerCoverageTest {
     chat("Sword");
     callbacks.getFirst().run();
     timeouts.getFirst().callback().run();
-    assertRefunded(Kind.NAME, "timeout");
+    assertRefunded(Kind.NAME, "Timed out, stone refunded.");
     listener.chooseColour(player, "gold");
-    verify(player).sendMessage("expired prompt");
+    said.once(player, "That prompt already ended.");
     assertNull(stacks.get(target).name);
     assertEquals(1, refunds.size());
   }
@@ -715,7 +699,7 @@ class StoneListenerCoverageTest {
     ItemStack target = target("target", 1, null);
     begin(Kind.NAME, 1, 7, target);
     listener.chooseColour(player, "gold");
-    verify(player).sendMessage("expired prompt");
+    said.once(player, "That prompt already ended.");
     assertTrue(chat("Sword").isCancelled(), "The prompt is still waiting for the name");
   }
 
@@ -730,7 +714,7 @@ class StoneListenerCoverageTest {
     assertNull(stacks.get(target).lore);
     assertNull(stacks.get(target).stoneLines, "Clearing resets the stone line count");
     verify(inventory).setItem(7, target);
-    verify(player).sendMessage("lore cleared");
+    said.once(player, "Lore cleared.");
     verify(timeouts.getFirst().task()).cancel();
     assertTrue(refunds.isEmpty());
   }
@@ -743,11 +727,11 @@ class StoneListenerCoverageTest {
     chat("clear");
     callbacks.getFirst().run();
     assertNull(stacks.get(target).lore);
-    verify(player).sendMessage("lore cleared");
+    said.once(player, "Lore cleared.");
     begin(Kind.LORE, 1, 7, target);
     chat("long");
     callbacks.get(1).run();
-    verify(player).sendMessage("length limit 3");
+    said.once(player, "Max 3 characters. Stone refunded.");
   }
 
   @Test
@@ -756,7 +740,7 @@ class StoneListenerCoverageTest {
     begin(Kind.LORE, 1, 7, target);
     chat("clear");
     callbacks.getFirst().run();
-    assertRefunded(Kind.LORE, "no lore");
+    assertRefunded(Kind.LORE, "This item has no lore to clear. Stone refunded.");
     verify(inventory, never()).setItem(anyInt(), any());
   }
 
@@ -764,7 +748,7 @@ class StoneListenerCoverageTest {
   void timeoutRefundsOnceAndLaterQuitCannotRefundAgain() {
     begin(Kind.LORE, 1, 7, target("target", 1, null));
     timeouts.getFirst().callback().run();
-    assertRefunded(Kind.LORE, "timeout");
+    assertRefunded(Kind.LORE, "Timed out, stone refunded.");
     listener.onQuit(quitEvent());
     listener.refundAll();
     assertEquals(1, refunds.size());
@@ -777,14 +761,14 @@ class StoneListenerCoverageTest {
     ItemStack target = target("target", 1, null);
     begin(Kind.NAME, 1, 7, target);
     chat("Old message");
-    clearInvocations(player);
+    said.only(player);
     listener.onQuit(quitEvent());
     assertEquals(1, refunds.size());
-    verify(player, never()).sendMessage(anyString());
+    said.nothing();
     callbacks.getFirst().run();
     assertNull(stacks.get(target).name);
     assertEquals(1, refunds.size());
-    verify(player).sendMessage("expired prompt");
+    said.once(player, "That prompt already ended.");
     listener.onQuit(quitEvent());
     assertEquals(1, refunds.size());
   }
@@ -800,7 +784,7 @@ class StoneListenerCoverageTest {
     assertEquals(List.of("§rfirst"), stacks.get(target).lore);
     verify(inventory, times(1)).setItem(7, target);
     verify(timeouts.getFirst().task(), times(1)).cancel();
-    verify(player).sendMessage("expired prompt");
+    said.once(player, "That prompt already ended.");
     assertTrue(refunds.isEmpty());
   }
 
@@ -822,13 +806,13 @@ class StoneListenerCoverageTest {
   @Test
   void refundAllReturnsOnlinePlayersStonesOnceWithoutMessages() {
     begin(Kind.NAME, 1, 7, target("target", 1, null));
-    clearInvocations(player);
+    said.only(player);
     listener.refundAll();
     listener.refundAll();
     assertEquals(1, refunds.size());
     assertEquals(1, refunds.getFirst().getAmount());
     verify(timeouts.getFirst().task()).cancel();
-    verify(player, never()).sendMessage(anyString());
+    said.nothing();
     assertFalse(chat("public message").isCancelled());
   }
 
@@ -868,7 +852,7 @@ class StoneListenerCoverageTest {
     assertEquals(1, refunds.size());
     assertEquals(1, refunds.getFirst().getAmount());
     assertEquals(kind, stacks.get(refunds.getFirst()).kind);
-    verify(player).sendMessage(message);
+    said.once(player, message);
     verify(timeouts.getFirst().task()).cancel();
     assertFalse(chat("normal chat").isCancelled());
   }

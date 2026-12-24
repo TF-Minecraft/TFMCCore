@@ -117,14 +117,6 @@ class StatCategoryRegistryCoverageTest {
     }
   }
 
-  @Test
-  void categoryTitlesUseTheReadableLabelAndStatsSuffix() {
-    assertEquals(
-        "Advanced Crafting stats:", StatLabelFormatter.formatCategoryTitle("advanced_crafting"));
-    assertEquals("Vehicles stats:", StatLabelFormatter.formatCategoryTitle("VEHICLES"));
-    assertEquals("A B stats:", StatLabelFormatter.formatCategoryTitle("__a__b__"));
-  }
-
   private StatCategory category(String id) {
     StatCategory category = mock(StatCategory.class);
     when(category.getId()).thenReturn(id);
