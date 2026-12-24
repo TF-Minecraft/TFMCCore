@@ -369,9 +369,9 @@ class PluginLifecycleCoverageTest {
   }
 
   @Test
-  void stoneTextFollowsItemUpdatesOnlyWithMmoItems() throws Exception {
+  void stoneTextFollowsItemUpdatesEvenWhenMmoItemsStartsLater() throws Exception {
     try (Rig rig = new Rig()) {
-      when(rig.manager.isPluginEnabled("MMOItems")).thenReturn(true);
+      when(rig.manager.getPlugin("MMOItems")).thenReturn(mock(org.bukkit.plugin.Plugin.class));
       rig.plugin.onEnable();
       assertTrue(rig.listeners.stream().anyMatch(ItemUpdateListener.class::isInstance));
     }

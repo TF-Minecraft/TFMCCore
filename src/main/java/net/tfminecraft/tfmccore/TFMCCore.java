@@ -333,7 +333,8 @@ public class TFMCCore extends JavaPlugin{
         stoneItems = new StoneItems();
         stoneListener = new StoneListener(stoneItems);
         getServer().getPluginManager().registerEvents(stoneListener, this);
-        if (getServer().getPluginManager().isPluginEnabled("MMOItems")) {
+        // Installed is enough: our servers enable MMOItems after TFMCCore, soft dependency or not.
+        if (getServer().getPluginManager().getPlugin("MMOItems") != null) {
             getServer().getPluginManager().registerEvents(new ItemUpdateListener(), this);
         }
     }
