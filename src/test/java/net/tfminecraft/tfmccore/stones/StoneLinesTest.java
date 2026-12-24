@@ -182,6 +182,15 @@ class StoneLinesTest {
     assertNull(rebuilt.text);
   }
 
+  @Test
+  void clearForgetsTheLines() {
+    Look item = look(null, 2);
+    item.text = "§rMine\n§rTwo";
+    StoneLines.remember(item.item, List.of());
+    assertNull(item.text);
+    assertNull(item.count);
+  }
+
   @ParameterizedTest
   @NullSource
   @ValueSource(strings = {"", "{}", "[", "[null]"})
