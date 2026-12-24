@@ -196,7 +196,7 @@ public class StoneListener implements Listener {
         if (start == null || rebuilt == null) {
             return;
         }
-        event.setNewItem(StoneLines.carryOver(start, rebuilt));
+        event.setNewItem(StoneLines.carryOverChanges(start, rebuilt));
     }
 
     // Main thread: the palette's click runs /tcore stones colour <colour>, which lands here.

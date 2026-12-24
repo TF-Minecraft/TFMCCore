@@ -100,8 +100,18 @@ final class StoneLines {
     }
 
     // Puts the old item's name and stone lines on the rebuilt one and returns it. An item that
-    // still has the text tag was not built again since, so it only gets the name.
+    // still has the text tag was not built again since, so it only gets lines that were replaced.
     static ItemStack carryOver(ItemStack old, ItemStack rebuilt) {
+        return carryOver(old, rebuilt, of(old));
+    }
+
+    // The same for an item other plugins changed, which may not have been built again at all. With
+    // only a count there is no telling, and its lines could end up on it twice.
+    static ItemStack carryOverChanges(ItemStack before, ItemStack after) {
+        return carryOver(before, after, tag(before, TEXT).isEmpty() ? List.of() : of(before));
+    }
+
+    private static ItemStack carryOver(ItemStack old, ItemStack rebuilt, List<String> lines) {
         ItemMeta from = old.getItemMeta();
         ItemMeta to = rebuilt.getItemMeta();
         if (from == null || to == null) {
@@ -110,14 +120,13 @@ final class StoneLines {
         if (from.hasDisplayName()) {
             to.displayName(from.displayName());
         }
+        List<String> missing = new ArrayList<>(lines);
         if (!tag(rebuilt, TEXT).isEmpty()) {
-            rebuilt.setItemMeta(to);
-            return rebuilt;
+            of(rebuilt).forEach(missing::remove);
         }
-        List<String> lines = of(old);
-        if (!lines.isEmpty()) {
+        if (!missing.isEmpty()) {
             List<Component> lore = to.hasLore() ? new ArrayList<>(to.lore()) : new ArrayList<>();
-            for (String line : lines) {
+            for (String line : missing) {
                 // Upright like the original line, not in vanilla's italic lore default.
                 lore.add(Component.empty().decoration(TextDecoration.ITALIC, false)
                         .append(LEGACY.deserialize(line)));
@@ -125,7 +134,7 @@ final class StoneLines {
             to.lore(lore);
         }
         rebuilt.setItemMeta(to);
-        return remember(rebuilt, lines);
+        return missing.isEmpty() ? rebuilt : remember(rebuilt, lines);
     }
 
     // How many of the last lore lines a bare count stands for. Rebuilds used to keep the count and

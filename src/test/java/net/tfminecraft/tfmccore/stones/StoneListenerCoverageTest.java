@@ -560,11 +560,11 @@ class StoneListenerCoverageTest {
     try (MockedStatic<StoneLines> lines = mockStatic(StoneLines.class)) {
       ItemStack carried = mock(ItemStack.class);
       when(carried.clone()).thenReturn(carried);
-      lines.when(() -> StoneLines.carryOver(argThat(from -> from != old), eq(changed))).thenReturn(carried);
+      lines.when(() -> StoneLines.carryOverChanges(argThat(from -> from != old), eq(changed))).thenReturn(carried);
       listener.beforeRebuildChanges(event);
       event.setNewItem(changed);
       listener.afterRebuildChanges(event);
-      lines.verify(() -> StoneLines.carryOver(any(), eq(changed)));
+      lines.verify(() -> StoneLines.carryOverChanges(any(), eq(changed)));
       assertSame(carried, event.getNewItem());
       listener.beforeRebuildChanges(event);
       event.setNewItem(null);

@@ -95,12 +95,13 @@ class StoneLinesTest {
     Look old = look(BUILT, 1);
     old.text = "§rGone";
     Look rebuilt = look(BUILT, 1);
+    rebuilt.built = BUILT_JSON;
 
     StoneLines.carryOver(old.item, rebuilt.item);
 
     assertEquals(BUILT, text(rebuilt));
     assertNull(rebuilt.text);
-    assertNull(rebuilt.count);
+    assertEquals(List.of(), StoneLines.of(rebuilt.item));
     verify(rebuilt.meta, never()).displayName(any());
   }
 
@@ -115,14 +116,42 @@ class StoneLinesTest {
   }
 
   @Test
-  void anItemThatWasNotBuiltAgainKeepsItsOwnLines() {
+  void aLineAnotherPluginReplacedIsAddedAgainWithoutRepeatingTheRest() {
     Look start = look(with(BUILT, "Mine", "Two"), null);
     start.text = "§rMine\n§rTwo";
+    Look same = look(with(BUILT, "Mine", "Two"), null);
+    same.text = start.text;
+    assertSame(same.item, StoneLines.carryOverChanges(start.item, same.item));
+    assertEquals(with(BUILT, "Mine", "Two"), text(same));
+
     Look changed = look(with(BUILT, "§7Tier II", "Two"), null);
     changed.text = start.text;
-    assertSame(changed.item, StoneLines.carryOver(start.item, changed.item));
-    assertEquals(with(BUILT, "§7Tier II", "Two"), text(changed));
+    StoneLines.carryOverChanges(start.item, changed.item);
+    assertEquals(with(BUILT, "§7Tier II", "Two", "Mine"), text(changed));
     assertEquals(start.text, changed.text);
+  }
+
+  @Test
+  void linesComeBackWhenOtherPluginsBuildTheItemOnceMore() {
+    Look start = look(with(BUILT, "Mine"), null);
+    start.text = "§rMine";
+    Look rebuilt = look(BUILT, null);
+    StoneLines.carryOverChanges(start.item, rebuilt.item);
+    assertEquals(with(BUILT, "Mine"), text(rebuilt));
+    assertEquals(start.text, rebuilt.text);
+  }
+
+  @Test
+  void otherPluginsChangingAnItemWithOnlyACountRepeatsNoLines() {
+    Look start = look(with(BUILT, "a", "b"), 2);
+    start.built = BUILT_JSON;
+    start.name = Component.text("Old Betsy");
+    Look changed = look(with(BUILT, "a", "b"), 2);
+    changed.built = BUILT_JSON;
+    StoneLines.carryOverChanges(start.item, changed.item);
+    assertEquals(with(BUILT, "a", "b"), text(changed));
+    assertEquals(2, changed.count);
+    assertEquals(start.name, changed.name);
   }
 
   @Test
