@@ -38,6 +38,7 @@ import net.kyori.adventure.resource.ResourcePackRequest;
 import net.kyori.adventure.resource.ResourcePackStatus;
 import net.kyori.adventure.text.Component;
 import net.tfminecraft.tfmccore.cache.Cache;
+import net.tfminecraft.tfmccore.testsupport.Said;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.HandlerList;
@@ -57,6 +58,7 @@ import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
 
 class MultipartPackServiceCoverageTest {
+  @org.junit.jupiter.api.extension.RegisterExtension final Said said = new Said();
   @TempDir Path directory;
   private final JavaPlugin plugin = mock(JavaPlugin.class);
   private final Logger logger = mock(Logger.class);
@@ -252,7 +254,7 @@ class MultipartPackServiceCoverageTest {
       emit(first, pack.id(), ResourcePackStatus.SUCCESSFULLY_LOADED);
     }
     assertFalse(service.loading(playerId));
-    verify(player, never()).sendMessage(any(Component.class));
+    said.nothing();
     assertTrue(service.sendPublished(player, sourceHash, false, null, fallback));
     emit(first, first.packs().getFirst().id(), ResourcePackStatus.FAILED_DOWNLOAD);
     timeouts.getFirst().run();
@@ -280,8 +282,7 @@ class MultipartPackServiceCoverageTest {
       verifyNoInteractions(fallback);
     else {
       verify(fallback).run();
-      verify(player)
-          .sendMessage(Component.text("Could not load the split pack. Trying the standard pack."));
+      said.once(player, "Could not load the resource pack. Trying the standard pack.");
     }
     emit(request, request.packs().getFirst().id(), status);
     timeouts.getFirst().run();
@@ -295,8 +296,7 @@ class MultipartPackServiceCoverageTest {
     service.send(player);
     itemsAdder.verify(() -> ItemsAdder.applyResourcepack(player), times(1));
     verify(bridges.constructed().getFirst()).passThrough(any(Runnable.class));
-    verify(player)
-        .sendMessage(Component.text("Please wait before requesting the resource pack again."));
+    said.once(player, "Please wait before requesting the resource pack again.");
     service.quit(new PlayerQuitEvent(player, Component.empty()));
     verify(bridges.constructed().getFirst()).quit(playerId);
     service.send(player);
@@ -309,7 +309,7 @@ class MultipartPackServiceCoverageTest {
     service.send(player);
     service.send(player);
     verify(player).sendResourcePacks(any(ResourcePackRequest.class));
-    verify(player).sendMessage(Component.text("Your resource pack is already loading."));
+    said.once(player, "Your resource pack is already loading.");
     service.quit(new PlayerQuitEvent(player, Component.empty()));
     assertFalse(service.loading(playerId));
   }
@@ -348,9 +348,7 @@ class MultipartPackServiceCoverageTest {
     assertFalse(service.loading(playerId));
     if (online) {
       verify(fallback).run();
-      verify(player)
-          .sendMessage(
-              Component.text("Resource-pack loading timed out. Trying the standard pack."));
+      said.once(player, "Resource pack loading timed out. Trying the standard pack.");
     } else verifyNoInteractions(fallback);
   }
 
@@ -571,7 +569,8 @@ class MultipartPackServiceCoverageTest {
     ResourcePackRequest first = request();
     assertTrue(first.required());
     assertTrue(first.replace());
-    assertEquals(StandardPackFallback.PROMPT, first.prompt());
+    assertEquals("TFMC needs its resource pack to play.",
+        net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(first.prompt()));
     assertEquals(PackPartitioner.PARTS.size(), first.packs().size());
     for (ResourcePackInfo pack : first.packs()) {
       String part = Path.of(pack.uri().getPath()).getFileName().toString().replace(".zip", "");
@@ -687,8 +686,7 @@ class MultipartPackServiceCoverageTest {
     service.sendRequired(player, results::add);
     ResourcePackRequest parts = request();
     timeouts.removeFirst().run();
-    verify(player)
-        .sendMessage(Component.text("Resource-pack loading timed out. Trying the standard pack."));
+    said.once(player, "Resource pack loading timed out. Trying the standard pack.");
     ResourcePackRequest standard = request();
     UUID id = standard.packs().getFirst().id();
     emit(parts, parts.packs().getFirst().id(), ResourcePackStatus.FAILED_DOWNLOAD);

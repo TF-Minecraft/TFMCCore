@@ -24,8 +24,4 @@ public final class StatLabelFormatter {
         }
         return builder.toString();
     }
-
-    public static String formatCategoryTitle(String categoryId) {
-        return format(categoryId) + " stats:";
-    }
 }

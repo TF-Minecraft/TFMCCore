@@ -24,6 +24,7 @@ import org.bukkit.potion.PotionEffectType;
 
 import net.tfminecraft.tlibs.TLibs;
 import net.tfminecraft.tlibs.armour.ArmorEquipEvent;
+import net.tfminecraft.tfmccore.Texts;
 import net.tfminecraft.tfmccore.cache.Cache;
 
 public class CoreManager implements Listener{
@@ -108,7 +109,7 @@ public class CoreManager implements Listener{
 	public void blockConsume(PlayerItemConsumeEvent e) {
 		if(Cache.blockedConsume.contains(e.getItem().getType())) {
 			e.setCancelled(true);
-			e.getPlayer().sendMessage("§cYou cannot eat or drink that!");
+			Texts.send(e.getPlayer(), "consume.blocked");
 		}
 	}
 	@EventHandler

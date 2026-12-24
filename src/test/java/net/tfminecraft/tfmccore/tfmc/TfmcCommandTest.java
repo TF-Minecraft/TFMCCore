@@ -438,7 +438,8 @@ class TfmcCommandTest {
 
         // A live tfmc.yml from before drinks.message still gets the link
         config.loadFromString(Files.readString(Path.of("src/main/resources/tfmc.yml"))
-                .replaceAll("(?m)^  message: \"<yellow>Design.*$", "  player-command: drinkbuilder"));
+                .replaceAll("(?m)^  message: \"<text>Design.*$", "  player-command: drinkbuilder"));
+        assertTrue(config.lines("drinks.message").isEmpty());
         TestPlayer gilded = player("Gilded", "group.gilded");
         run(gilded, "tfmc drinks");
         assertTrue(playerCommands.isEmpty());

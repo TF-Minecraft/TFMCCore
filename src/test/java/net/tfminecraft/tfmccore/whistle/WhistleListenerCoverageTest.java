@@ -12,6 +12,7 @@ import net.tfminecraft.tfmccore.TFMCCore;
 import net.tfminecraft.tlibs.TLibs;
 import net.tfminecraft.tlibs.objects.api.ItemAPI;
 import net.tfminecraft.tlibs.objects.api.subapi.ItemChecker;
+import net.tfminecraft.tfmccore.testsupport.Said;
 import org.bukkit.Location;
 import org.bukkit.Sound;
 import org.bukkit.SoundCategory;
@@ -38,6 +39,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 
 class WhistleListenerCoverageTest {
+  @org.junit.jupiter.api.extension.RegisterExtension final Said said = new Said();
   private record ConfigSnapshot(
       String path,
       double radius,
@@ -46,10 +48,7 @@ class WhistleListenerCoverageTest {
       EnumSet<EntityType> animals,
       String sound,
       float volume,
-      float pitch,
-      String highlighted,
-      String noAnimals,
-      String cooldownMessage) {
+      float pitch) {
     static ConfigSnapshot capture() {
       return new ConfigSnapshot(
           WhistleConfig.itemPath,
@@ -59,10 +58,7 @@ class WhistleListenerCoverageTest {
           WhistleConfig.whitelistedAnimals.clone(),
           WhistleConfig.soundName,
           WhistleConfig.soundVolume,
-          WhistleConfig.soundPitch,
-          WhistleConfig.highlightedMessage,
-          WhistleConfig.noAnimalsMessage,
-          WhistleConfig.cooldownMessage);
+          WhistleConfig.soundPitch);
     }
 
     void restore() {
@@ -75,9 +71,6 @@ class WhistleListenerCoverageTest {
       WhistleConfig.soundName = sound;
       WhistleConfig.soundVolume = volume;
       WhistleConfig.soundPitch = pitch;
-      WhistleConfig.highlightedMessage = highlighted;
-      WhistleConfig.noAnimalsMessage = noAnimals;
-      WhistleConfig.cooldownMessage = cooldownMessage;
     }
   }
 
@@ -104,9 +97,6 @@ class WhistleListenerCoverageTest {
     WhistleConfig.soundName = "minecraft:entity.cat.ambient";
     WhistleConfig.soundVolume = 2.5f;
     WhistleConfig.soundPitch = 1.5f;
-    WhistleConfig.highlightedMessage = "&aFound %count% animals";
-    WhistleConfig.noAnimalsMessage = "&7No nearby animals";
-    WhistleConfig.cooldownMessage = "&eWait %seconds% seconds";
     assertNotNull(Sound.ENTITY_CAT_AMBIENT);
     world = mock(World.class);
     location = new Location(world, 4, 65, -2);
@@ -159,7 +149,7 @@ class WhistleListenerCoverageTest {
     listener.onPlayerInteract(event);
     assertFalse(event.isCancelled());
     verifyNoInteractions(checker, world);
-    verify(player, never()).sendMessage(anyString());
+    said.nothing();
     verify(whistle, never()).setAmount(anyInt());
   }
 
@@ -177,7 +167,7 @@ class WhistleListenerCoverageTest {
     assertFalse(empty.isCancelled());
     assertFalse(unrelated.isCancelled());
     verifyNoInteractions(world);
-    verify(player, never()).sendMessage(anyString());
+    said.nothing();
   }
 
   @Test
@@ -206,7 +196,7 @@ class WhistleListenerCoverageTest {
     }
     verify(cow, never()).addPotionEffect(any());
     verify(world).playSound(location, Sound.ENTITY_CAT_AMBIENT, SoundCategory.AMBIENT, 2.5f, 1.5f);
-    verify(player).sendMessage("§aFound 2 animals");
+    assertEquals(List.of("2 animals nearby answer your whistle."), said.only(player));
     assertEquals(3, whistle.getAmount());
     verify(whistle, never()).setAmount(anyInt());
   }
@@ -221,12 +211,14 @@ class WhistleListenerCoverageTest {
     verify(player, times(1)).getNearbyEntities(23.5, 23.5, 23.5);
     verify(world, times(1))
         .playSound(location, Sound.ENTITY_CAT_AMBIENT, SoundCategory.AMBIENT, 2.5f, 1.5f);
-    ArgumentCaptor<String> messages = ArgumentCaptor.forClass(String.class);
-    verify(player, times(2)).sendMessage(messages.capture());
-    assertEquals("§7No nearby animals", messages.getAllValues().getFirst());
-    String cooldown = messages.getAllValues().getLast();
-    assertTrue(cooldown.matches("§eWait [0-9]+ seconds"));
-    long seconds = Long.parseLong(cooldown.split(" ")[1]);
+    List<String> messages = said.only(player);
+    assertEquals(2, messages.size());
+    assertEquals("No animals answer your whistle", messages.getFirst());
+    var cooldown =
+        java.util.regex.Pattern.compile("You are still catching your breath \\| Try again in ([0-9]+)s")
+            .matcher(messages.getLast());
+    assertTrue(cooldown.matches(), messages.getLast());
+    long seconds = Long.parseLong(cooldown.group(1));
     assertTrue(seconds > 0 && seconds <= 3600);
 
     PlayerQuitEvent quit = mock(PlayerQuitEvent.class);
@@ -236,7 +228,7 @@ class WhistleListenerCoverageTest {
     verify(player, times(2)).getNearbyEntities(23.5, 23.5, 23.5);
     verify(world, times(2))
         .playSound(location, Sound.ENTITY_CAT_AMBIENT, SoundCategory.AMBIENT, 2.5f, 1.5f);
-    verify(player, times(2)).sendMessage("§7No nearby animals");
+    said.times(2, player, "No animals answer your whistle");
   }
 
   @Test
@@ -250,7 +242,7 @@ class WhistleListenerCoverageTest {
     listener.onQuit(quit);
     listener.onPlayerInteract(interact(Action.RIGHT_CLICK_AIR, EquipmentSlot.HAND, whistle));
     verify(player, times(1)).getNearbyEntities(23.5, 23.5, 23.5);
-    verify(player).sendMessage(startsWith("§eWait "));
+    assertTrue(said.only(player).getLast().startsWith("You are still catching your breath | Try again in "));
   }
 
   @ParameterizedTest
@@ -286,7 +278,7 @@ class WhistleListenerCoverageTest {
     listener.onPlayerInteract(interact(Action.RIGHT_CLICK_AIR, EquipmentSlot.HAND, whistle));
     verifyNoInteractions(world, logger);
     verify(player).getNearbyEntities(23.5, 23.5, 23.5);
-    verify(player).sendMessage("§7No nearby animals");
+    said.once(player, "No animals answer your whistle");
   }
 
   @ParameterizedTest
@@ -300,17 +292,7 @@ class WhistleListenerCoverageTest {
     listener.onPlayerInteract(interact(Action.RIGHT_CLICK_AIR, EquipmentSlot.HAND, whistle));
     verify(logger, times(2)).warning("Invalid sound type in animal whistle config: " + name);
     verifyNoInteractions(world);
-    verify(player, times(3)).sendMessage("§7No nearby animals");
-  }
-
-  @ParameterizedTest
-  @NullAndEmptySource
-  void emptyNoAnimalsMessagesRemainSilent(String message) {
-    WhistleConfig.noAnimalsMessage = message;
-    WhistleConfig.soundName = "";
-    listener.onPlayerInteract(interact(Action.RIGHT_CLICK_AIR, EquipmentSlot.HAND, whistle));
-    verify(player).getNearbyEntities(23.5, 23.5, 23.5);
-    verify(player, never()).sendMessage(anyString());
+    said.times(3, player, "No animals answer your whistle");
   }
 
   @ParameterizedTest

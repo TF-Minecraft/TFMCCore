@@ -123,7 +123,7 @@ class GuideConfigTest {
         assertEquals(List.of("one", "two"), config.lines("header"));
         assertEquals("one\ntwo", config.line("header"));
         assertEquals(List.of("nope"), config.lines("unknown"));
-        assertEquals("<red>No guide topics are set up yet.", config.line("empty"));
+        assertEquals("<error>No guide topics are set up yet.", config.line("empty"));
         assertEquals(List.of(""), config.lines("not-a-message"));
     }
 

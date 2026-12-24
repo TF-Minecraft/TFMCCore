@@ -1,0 +1,238 @@
+# Texts TFMCCore shows to players and staff. Keys and placeholders in {braces} must stay.
+# A text set to "" is not shown. The texts of /guide are in guide.yml and guide-search.yml, those of /tfmc in tfmc.yml.
+# The namestone colour buttons show the real colour names, so they are not here.
+# "sound: none" is there because none of these texts ever had a sound.
+
+# The resource pack. These stay in chat: a player has to be able to read them again.
+pack:
+  # On the screen where Minecraft asks a joining player to accept the pack. Empty leaves only Minecraft's own words.
+  prompt:
+    type: info
+    text: "TFMC needs its resource pack to play."
+  already-loading:
+    type: info
+    text: "Your resource pack is already loading."
+  wait:
+    type: warning
+    text: "Please wait before requesting the resource pack again."
+  timed-out:
+    type: warning
+    text: "Resource pack loading timed out. Trying the standard pack."
+  failed:
+    type: warning
+    text: "Could not load the resource pack. Trying the standard pack."
+  unavailable:
+    type: error
+    sound: none
+    text: "The TFMC resource pack is currently unavailable."
+  # Staff only, when they join and after each pack build.
+  oversized:
+    type: staff
+    text: "<error>The resource pack has textures over <val>{limit}</val> px: <val>{count}</val>, such as {path} ({size}). Players on Intel graphics can't load it. See the console."
+
+# Eating or drinking something from blocked-consume in config.yml. Shown above the hotbar.
+consume:
+  blocked:
+    type: denied
+    text: "<text>You <denied>cannot eat or drink</denied> that"
+
+# The animal whistle.
+whistle:
+  highlighted:
+    type: success
+    text: "<val>{count}</val> animals nearby answer your whistle."
+  # Shown above the hotbar, like the next one.
+  no-animals:
+    type: denied
+    text: "<text><denied>No animals</denied> answer your whistle"
+  cooldown:
+    type: denied
+    text: "<text>You are still <denied>catching your breath</denied><bar><text>Try again in <val>{seconds}s"
+
+# Lorestones and namestones. In chat, because the inventory is open or an answer has to be typed.
+stones:
+  prompt-lore:
+    type: prompt
+    text: "Type the lore line in chat (<val>{timeout}s</val>). Type <accent>cancel</accent> to abort."
+  prompt-name:
+    type: prompt
+    text: "Type the new item name in chat (<val>{timeout}s</val>). Type <accent>cancel</accent> to abort."
+  # Below the colour buttons. {hex} is the example #ff8800: written out here it would be read as a colour.
+  pick-colour:
+    type: prompt
+    text: "Click a colour above, or type one in chat (<gold>gold</gold>, <#ff8800>{hex}</#ff8800>). Type <accent>cancel</accent> to abort."
+  invalid-colour:
+    type: error
+    sound: none
+    text: "Unknown colour. Click one above, or type a name like <gold>gold</gold> or a hex like <val>{hex}</val>."
+  applied-lore:
+    type: success
+    text: "Lore added."
+  applied-name:
+    type: success
+    text: "Item renamed."
+  cleared-lore:
+    type: success
+    text: "Lore cleared."
+  cancelled:
+    type: info
+    text: "Cancelled, stone refunded."
+  timeout:
+    type: info
+    text: "Timed out, stone refunded."
+  expired:
+    type: info
+    text: "That prompt already ended."
+  no-lore:
+    type: error
+    sound: none
+    text: "This item has no lore to clear. Stone refunded."
+  item-moved:
+    type: error
+    sound: none
+    text: "The target item moved. Stone refunded."
+  empty:
+    type: error
+    sound: none
+    text: "Text cannot be empty. Stone refunded."
+  too-long:
+    type: error
+    sound: none
+    text: "Max <val>{max}</val> characters. Stone refunded."
+  too-many-lines:
+    type: error
+    sound: none
+    text: "This item already has <val>{max}</val> lorestone lines. Stone refunded."
+  cannot-apply:
+    type: error
+    sound: none
+    text: "You can't use a stone on that item."
+  stacked:
+    type: error
+    sound: none
+    text: "Unstack the item first. Stones apply to a single item."
+
+# /tfmc, apart from its texts in tfmc.yml.
+tfmc:
+  # Used while tfmc.yml has no drinks.message. The link has to stay clickable.
+  drinks:
+    type: info
+    text: "Design your custom drinks on the website: <accent><click:open_url:'https://www.tfminecraft.net/profile?tab=drinks'><u>tfminecraft.net/profile</u></click></accent> (Drinks tab)."
+  invalid-player:
+    type: error
+    sound: none
+    text: "That is not a valid player name."
+  unknown-poster:
+    type: error
+    sound: none
+    text: "There is no poster called <val>{name}</val>."
+
+# /tcore stats. {category} is a category name such as Vehicles.
+stats:
+  header-player:
+    type: list
+    text: "<header>{player} - {category} stats:"
+  header-server:
+    type: list
+    text: "<header>Server totals:"
+  line:
+    type: list
+    text: "<bullet>{stat}: <val>{value}"
+  none:
+    type: info
+    text: "No stats recorded for this category."
+  unavailable:
+    type: error
+    sound: none
+    text: "Stats are not available."
+  unknown-category:
+    type: error
+    sound: none
+    text: "Unknown stat category: <val>{category}</val>"
+  others-denied:
+    type: error
+    sound: none
+    text: "You do not have permission to view other players' stats."
+
+# The /tcore command. Everyone can see the usage lines of pack, packretry and stats.
+command:
+  no-permission:
+    type: error
+    sound: none
+    text: "You don't have permission to do that."
+  help-stats:
+    type: usage
+    text: "<accent>/tcore stats <category> [player]"
+  help-reload:
+    type: usage
+    text: "<accent>/tcore reload [{targets}]"
+  help-stones:
+    type: usage
+    text: "<accent>/tcore stones give <lorestone|namestone> [player] [amount]"
+  help-packretry:
+    type: usage
+    text: "<accent>/tcore packretry <player>"
+  usage-stats:
+    type: usage
+    text: "Usage: <accent>/tcore stats <category> [player]"
+  usage-pack:
+    type: usage
+    text: "Usage: <accent>/tcore pack</accent> (admins may specify a player)"
+  usage-pack-console:
+    type: usage
+    text: "Specify an online player: <accent>/tcore pack <player>"
+  usage-packretry:
+    type: usage
+    text: "Usage: <accent>/tcore packretry <player>"
+  usage-reload:
+    type: usage
+    text: "Usage: <accent>/tcore reload [{targets}]"
+  usage-stones:
+    type: usage
+    text: "Usage: <accent>/tcore stones give <lorestone|namestone> [player] [amount]"
+  usage-stones-console:
+    type: usage
+    text: "Console must name a player: <accent>/tcore stones give <stone> <player> [amount]"
+
+# Staff only: replies to /tcore packretry, stones give and reload.
+staff:
+  not-online:
+    type: staff
+    text: "<error><val>{player}</val> is not online."
+  pack-retrying:
+    type: staff
+    text: "Retrying the resource pack for <val>{player}</val>."
+  pack-not-failed:
+    type: staff
+    text: "<val>{player}</val>'s resource pack has not failed."
+  unknown-stone:
+    type: staff
+    text: "<error>Unknown stone: <val>{stone}</val>"
+  unknown-player:
+    type: staff
+    text: "<error>Player not found: <val>{player}</val>"
+  invalid-amount:
+    type: staff
+    text: "<error>Invalid amount: <val>{amount}</val>"
+  stones-not-ready:
+    type: staff
+    text: "<error>Lorestones are not initialised."
+  stone-unresolved:
+    type: staff
+    text: "<error>That stone is not configured or could not be resolved."
+  stone-given:
+    type: staff
+    text: "Gave <val>{amount}x {stone}</val> to <val>{player}</val>."
+  reloaded:
+    type: staff
+    text: "<success>Reloaded {what}."
+  reload-failed:
+    type: staff
+    text: "<error>Reload failed for {what}. Check console."
+  # Mistakes in the server's messages.yml, one line each.
+  problems:
+    type: staff
+    text: "<warning>messages.yml has <val>{count}</val> problem(s):"
+  problem:
+    type: staff
+    text: "<muted>{problem}"

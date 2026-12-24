@@ -130,19 +130,20 @@ topics:
     description: "Every command a player can type, grouped by topic, with the page that explains it."
 
 # Messages use MiniMessage (https://docs.advntr.dev/minimessage/format). A message may be a
-# single string or a list of lines. <title>, <id>, <url> and <description> are the topic's.
+# single string or a list of lines. The shared TFMC colours work too:
+# <text>, <val>, <accent>, <hint>, <muted>, <sep>, <success>, <error>, <warning>, <alarm> and <working>. <title>, <id>, <url> and <description> are the topic's.
 # <open>...</open> opens the topic's page when clicked; <suggest>...</suggest> puts
 # /guide <id> in the chat box when clicked.
 messages:
   header:
-    - "<gold><b>Gameplay Guide</b></gold> <dark_gray>|</dark_gray> <gray>Click a topic to open its page on the website."
+    - "<accent><b>Gameplay Guide</b></accent> <sep>|</sep> <text>Click a topic to open its page on the website."
   # One line per topic in /guide. topic-hover shows when hovering over the <open> part.
-  topic: "<dark_gray> » </dark_gray><open><yellow><title></yellow></open> <suggest><dark_gray>[/guide <id>]</dark_gray></suggest>"
-  topic-hover: "<gray><description>"
-  suggest-hover: "<gray>Click to type <white>/guide <id></white>"
+  topic: "<sep> ■ </sep><open><accent><u><title></u></accent></open> <suggest><muted>[/guide <id>]</muted></suggest>"
+  topic-hover: "<text><description>"
+  suggest-hover: "<hint>Click to type <val>/guide <id></val>"
   # /guide <topic>. link-hover shows when hovering over the <open> part.
-  link: "<gold>Gameplay Guide: </gold><open><yellow><u><title></u></yellow></open> <gray><description>"
-  link-hover: "<gray>Open <white><url></white>"
+  link: "<accent>Gameplay Guide: <open><u><title></u></open></accent> <text><description>"
+  link-hover: "<hint>Open <val><url></val>"
   # <topic> is what the player typed. The topic list follows.
-  unknown: "<red>There is no guide topic called <yellow><topic></yellow>."
-  empty: "<red>No guide topics are set up yet."
+  unknown: "<error>There is no guide topic called <val><topic></val>."
+  empty: "<error>No guide topics are set up yet."

@@ -28,9 +28,24 @@ class WhistleConfigLoaderTest {
         WhistleConfig.soundName = "ITEM_GOAT_HORN_SOUND_6";
         WhistleConfig.soundVolume = 4.0f;
         WhistleConfig.soundPitch = 2.0f;
-        WhistleConfig.highlightedMessage = "&6%count% &aanimals nearby answer your whistle.";
-        WhistleConfig.noAnimalsMessage = "&7No animals answer your whistle.";
-        WhistleConfig.cooldownMessage = "&7You are still catching your breath. Try again in &6%seconds%s&7.";
+    }
+
+    @Test
+    void anOldFileWithTextsLoadsAndSaysTheyMoved() throws IOException {
+        Path configPath = tempDir.resolve("animal-whistle-config.yml");
+        Files.writeString(configPath, "settings: {whitelisted-animals: [HORSE]}\nmessages: {cooldown: '&aOld.'}");
+        var plugin = org.mockito.Mockito.mock(net.tfminecraft.tfmccore.TFMCCore.class);
+        var logger = org.mockito.Mockito.mock(java.util.logging.Logger.class);
+        org.mockito.Mockito.when(plugin.getLogger()).thenReturn(logger);
+        try (var core = org.mockito.Mockito.mockStatic(net.tfminecraft.tfmccore.TFMCCore.class)) {
+            core.when(net.tfminecraft.tfmccore.TFMCCore::getInstance).thenReturn(plugin);
+            assertTrue(WhistleConfigLoader.load(configPath.toFile()));
+            Files.writeString(configPath, "settings: {whitelisted-animals: [HORSE]}");
+            assertTrue(WhistleConfigLoader.load(configPath.toFile()));
+        }
+        org.mockito.Mockito.verify(logger)
+                .info("animal-whistle-config.yml: its messages section can be removed; these texts are now in messages.yml.");
+        org.mockito.Mockito.verifyNoMoreInteractions(logger);
     }
 
     @Test
@@ -74,9 +89,6 @@ class WhistleConfigLoaderTest {
         assertEquals("ITEM_GOAT_HORN_SOUND_6", WhistleConfig.soundName);
         assertEquals(2.5f, WhistleConfig.soundVolume);
         assertEquals(1.5f, WhistleConfig.soundPitch);
-        assertEquals("&6%count% &aanimals nearby answer your whistle.", WhistleConfig.highlightedMessage);
-        assertEquals("&7No animals answer your whistle.", WhistleConfig.noAnimalsMessage);
-        assertEquals("&7You are still catching your breath. Try again in &6%seconds%s&7.", WhistleConfig.cooldownMessage);
     }
 
     @Test
@@ -128,9 +140,6 @@ class WhistleConfigLoaderTest {
         assertEquals("ITEM_GOAT_HORN_SOUND_6", WhistleConfig.soundName);
         assertEquals(4.0f, WhistleConfig.soundVolume);
         assertEquals(2.0f, WhistleConfig.soundPitch);
-        assertEquals("&6%count% &aanimals nearby answer your whistle.", WhistleConfig.highlightedMessage);
-        assertEquals("&7No animals answer your whistle.", WhistleConfig.noAnimalsMessage);
-        assertEquals("&7You are still catching your breath. Try again in &6%seconds%s&7.", WhistleConfig.cooldownMessage);
         assertTrue(WhistleConfig.whitelistedAnimals.contains(EntityType.HORSE));
     }
 }

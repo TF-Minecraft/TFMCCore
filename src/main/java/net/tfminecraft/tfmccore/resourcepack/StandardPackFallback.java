@@ -10,7 +10,7 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.util.*;
 import java.util.function.Consumer;
 import net.kyori.adventure.resource.*;
-import net.kyori.adventure.text.Component;
+import net.tfminecraft.tfmccore.Texts;
 import org.bukkit.Bukkit;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
@@ -22,7 +22,6 @@ import org.bukkit.scheduler.BukkitTask;
  * uses a stable ID so the client can reuse its cached download; retries get fresh IDs.
  */
 final class StandardPackFallback implements AutoCloseable {
-    static final Component PROMPT = Component.text("TFMC needs its resource pack to play.");
     static final long TIMEOUT_TICKS = 20L * 180;
     private record Stamp(long size, String modified, String cacheModified) {}
     private final class Pending {
@@ -60,7 +59,7 @@ final class StandardPackFallback implements AutoCloseable {
             request = new Pending(player, info.id(), done);
             pending.put(player.getUniqueId(), request);
             player.sendResourcePacks(ResourcePackRequest.resourcePackRequest().packs(info).replace(true).required(true)
-                    .prompt(PROMPT).callback((id, status, audience) -> {
+                    .prompt(Texts.packPrompt()).callback((id, status, audience) -> {
                         if (!closed && plugin.isEnabled()) Bukkit.getScheduler().runTask(plugin, () -> status(request, id, status));
                     }).build());
             request.timeout = Bukkit.getScheduler().runTaskLater(plugin, () -> {

@@ -4,29 +4,30 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 import java.util.stream.Stream;
 import net.tfminecraft.tfmccore.TFMCCore;
-import net.tfminecraft.tfmccore.stones.LorestoneConfig;
 import net.tfminecraft.tfmccore.stones.StoneItems;
 import net.tfminecraft.tfmccore.stones.StoneListener;
+import net.tfminecraft.tfmccore.testsupport.Said;
 import org.bukkit.Bukkit;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
@@ -45,6 +46,7 @@ import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
 
 class CoreCommandsCoverageTest {
+  @org.junit.jupiter.api.extension.RegisterExtension final Said said = new Said();
   private final TFMCCore plugin = mock(TFMCCore.class);
   private final Command command = mock(Command.class);
   private final CommandSender console = mock(CommandSender.class);
@@ -55,22 +57,25 @@ class CoreCommandsCoverageTest {
   private final ItemStack stone = mock(ItemStack.class);
   private final StoneItems items = spy(new StoneItems());
   private final AtomicInteger stoneAmount = new AtomicInteger(7);
+  @org.junit.jupiter.api.io.TempDir Path folder;
   private MockedStatic<Bukkit> bukkit;
   private MockedStatic<TFMCCore> core;
   private MockedConstruction<StatsCommand> statsScope;
   private StatsCommand stats;
   private CoreCommands commands;
-  private String previousGaveMessage;
 
   @BeforeEach
   void setUp() {
-    previousGaveMessage = LorestoneConfig.gaveMessage;
-    LorestoneConfig.gaveMessage = "&aGave %amount%x %stone% to %player%.";
     bukkit = mockStatic(Bukkit.class);
     bukkit.when(() -> Bukkit.getPlayerExact("Target")).thenReturn(target);
     core = mockStatic(TFMCCore.class);
     core.when(TFMCCore::getInstance).thenReturn(plugin);
     core.when(TFMCCore::getStoneItems).thenReturn(items);
+    when(plugin.getName()).thenReturn("TFMCCore");
+    when(plugin.getDataFolder()).thenReturn(folder.toFile());
+    when(plugin.getLogger()).thenReturn(java.util.logging.Logger.getAnonymousLogger());
+    when(plugin.getResource(any()))
+        .thenAnswer(call -> TFMCCore.class.getResourceAsStream("/" + call.getArgument(0)));
     statsScope = mockConstruction(StatsCommand.class);
     commands = new CoreCommands();
     stats = statsScope.constructed().getFirst();
@@ -97,7 +102,6 @@ class CoreCommandsCoverageTest {
     if (statsScope != null) statsScope.close();
     if (core != null) core.close();
     if (bukkit != null) bukkit.close();
-    LorestoneConfig.gaveMessage = previousGaveMessage;
   }
 
   @ParameterizedTest
@@ -116,7 +120,7 @@ class CoreCommandsCoverageTest {
         case "WHISTLE" -> verify(plugin).reloadWhistleConfig();
         default -> throw new AssertionError(name);
       }
-      verify(console, never()).sendMessage(contains("Usage:"));
+      assertTrue(said.only(console).stream().noneMatch(text -> text.contains("Usage:")));
     } finally {
       Locale.setDefault(original);
     }
@@ -137,9 +141,7 @@ class CoreCommandsCoverageTest {
 
     assertTrue(commands.onCommand(console, command, "alias", new String[0]));
 
-    verify(console).sendMessage("§e/tcore stats <category> [player]");
-    verify(console, never()).sendMessage(contains("reload"));
-    verify(console, never()).sendMessage(contains("stones"));
+    assertEquals(List.of("/tcore stats <category> [player]"), said.only(console));
   }
 
   @Test
@@ -148,10 +150,13 @@ class CoreCommandsCoverageTest {
 
     assertTrue(run(console, "unknown"));
 
-    verify(console).sendMessage("§e/tcore stats <category> [player]");
-    verify(console).sendMessage(contains("§e/tcore reload"));
-    verify(console).sendMessage(contains("§e/tcore stones give"));
-    verify(console).sendMessage("§e/tcore packretry <player>");
+    assertEquals(
+        List.of(
+            "/tcore stats <category> [player]",
+            "/tcore reload [all|config|drops|stations|stats|whistle|lorestones|tfmc|guide]",
+            "/tcore stones give <lorestone|namestone> [player] [amount]",
+            "/tcore packretry <player>"),
+        said.only(console));
   }
 
   @Test
@@ -175,7 +180,7 @@ class CoreCommandsCoverageTest {
   void ordinaryPlayerCannotSendAnotherPlayersPack() {
     assertTrue(run(player, "pack", "Target"));
 
-    verify(player).sendMessage("Usage: /tcore pack (admins may specify a player)");
+    said.once(player, "Usage: /tcore pack (admins may specify a player)");
     verifyNoInteractions(plugin);
   }
 
@@ -185,7 +190,7 @@ class CoreCommandsCoverageTest {
 
     assertTrue(run(console, "pack", "Target", "extra"));
 
-    verify(console).sendMessage("Usage: /tcore pack (admins may specify a player)");
+    said.once(console, "Usage: /tcore pack (admins may specify a player)");
     verifyNoInteractions(plugin);
   }
 
@@ -193,7 +198,7 @@ class CoreCommandsCoverageTest {
   void consoleWithoutPackTargetGetsAnActionableMessage() {
     assertTrue(run(console, "pack"));
 
-    verify(console).sendMessage("Specify an online player: /tcore pack <player>");
+    said.once(console, "Specify an online player: /tcore pack <player>");
     verifyNoInteractions(plugin);
   }
 
@@ -203,7 +208,7 @@ class CoreCommandsCoverageTest {
 
     assertTrue(run(player, "pack", "Offline"));
 
-    verify(player).sendMessage("Specify an online player: /tcore pack <player>");
+    said.once(player, "Specify an online player: /tcore pack <player>");
     verifyNoInteractions(plugin);
   }
 
@@ -216,21 +221,20 @@ class CoreCommandsCoverageTest {
     assertTrue(run(console, "packretry", "Target"));
 
     verify(plugin).retryRequiredPack(target);
-    verify(console)
-        .sendMessage(
-            retried ? "Retrying the resource pack for Target." : "Target's resource pack has not failed.");
+    said.once(console, retried ? "Retrying the resource pack for Target." : "Target's resource pack has not failed.");
   }
 
   @Test
   void packRetryNeedsAdminAndExactlyOneOnlinePlayer() {
     assertTrue(run(player, "packretry", "Target"));
-    verify(player).sendMessage("Usage: /tcore packretry <player>");
+    assertEquals(List.of("Usage: /tcore packretry <player>"), said.only(player));
     when(console.hasPermission("tfmccore.admin")).thenReturn(true);
     assertTrue(run(console, "packretry"));
     assertTrue(run(console, "packretry", "Target", "extra"));
-    verify(console, org.mockito.Mockito.times(2)).sendMessage("Usage: /tcore packretry <player>");
     assertTrue(run(console, "packretry", "Offline"));
-    verify(console).sendMessage("Offline is not online.");
+    assertEquals(
+        List.of("Usage: /tcore packretry <player>", "Usage: /tcore packretry <player>", "Offline is not online."),
+        said.only(console));
     verifyNoInteractions(plugin);
   }
 
@@ -248,7 +252,7 @@ class CoreCommandsCoverageTest {
   void reloadRequiresEitherReloadOrAdminPermission() {
     assertTrue(run(player, "reload", "all"));
 
-    verify(player).sendMessage("You do not have permission to reload TFMCCore.");
+    said.once(player, "You don't have permission to do that.");
     verifyNoInteractions(plugin);
   }
 
@@ -260,7 +264,7 @@ class CoreCommandsCoverageTest {
     assertTrue(run(console, "reload"));
 
     verify(plugin).reloadAll();
-    verify(console).sendMessage("§a[TFMCCore] Reloaded all configs.");
+    said.once(console, "Reloaded all configs.");
   }
 
   static Stream<Arguments> reloadCases() {
@@ -301,12 +305,33 @@ class CoreCommandsCoverageTest {
     assertTrue(run(console, "reload", targetName));
 
     reload.apply(verify(plugin));
-    verifyNoMoreInteractions(plugin);
-    verify(console)
-        .sendMessage(
-            result
-                ? "§a[TFMCCore] Reloaded " + label + "."
-                : "§c[TFMCCore] Reload failed for " + label + ". Check console.");
+    // The texts are read again too, which only asks the plugin where they are.
+    verifyNoMoreInteractions(org.mockito.Mockito.ignoreStubs(plugin));
+    assertEquals(
+        List.of(result ? "Reloaded " + label + "." : "Reload failed for " + label + ". Check console."),
+        said.only(console));
+  }
+
+  @Test
+  void everyReloadReadsTheTextsAgainAndTellsStaffWhatIsWrongWithThem() throws Exception {
+    when(console.hasPermission("tfmccore.reload")).thenReturn(true);
+    when(plugin.reloadGuideConfig()).thenReturn(true);
+    Path live = folder.resolve("messages.yml");
+    Files.writeString(live, "staff: {reloaded: 'Read {what} again.'}");
+    assertTrue(run(console, "reload", "guide"));
+    assertEquals(List.of("Read /guide topics again."), said.only(console));
+
+    Files.writeString(live, "staff:\n  reloaded: 'Read");
+    assertTrue(run(console, "reload", "guide"));
+    List<String> told = said.only(console);
+    assertEquals(
+        List.of("Read /guide topics again.", "messages.yml has 1 problem(s):"), told.subList(0, 2));
+    assertEquals(3, told.size());
+    assertTrue(told.getLast().contains("messages.yml"), told.getLast());
+
+    Files.writeString(live, "");
+    assertTrue(run(console, "reload", "guide"));
+    assertEquals(List.of("Reloaded /guide topics."), said.only(console));
   }
 
   @Test
@@ -315,9 +340,7 @@ class CoreCommandsCoverageTest {
 
     assertTrue(run(console, "reload", "unknown"));
 
-    verify(console)
-        .sendMessage(
-            "Usage: /tcore reload [all|config|drops|stations|stats|whistle|lorestones|tfmc|guide]");
+    said.once(console, "Usage: /tcore reload [all|config|drops|stations|stats|whistle|lorestones|tfmc|guide]");
     verifyNoInteractions(plugin);
   }
 
@@ -325,7 +348,7 @@ class CoreCommandsCoverageTest {
   void stoneGiftsRequireAdminPermission() {
     assertTrue(run(player, "stones", "give", "lorestone"));
 
-    verify(player).sendMessage("You do not have permission to use this command.");
+    said.once(player, "You don't have permission to do that.");
     verifyNoInteractions(items, playerInventory, targetInventory);
   }
 
@@ -338,7 +361,7 @@ class CoreCommandsCoverageTest {
     assertTrue(run(player, "stones", subcommand, "gold"));
 
     verify(listener).chooseColour(player, "gold");
-    verify(player, never()).sendMessage(org.mockito.ArgumentMatchers.anyString());
+    said.nothing();
   }
 
   @ParameterizedTest
@@ -356,7 +379,7 @@ class CoreCommandsCoverageTest {
   void colourWithoutAChoiceFallsBackToTheAdminCheck() {
     assertTrue(run(player, "stones", "colour"));
 
-    verify(player).sendMessage("You do not have permission to use this command.");
+    said.once(player, "You don't have permission to do that.");
   }
 
   @ParameterizedTest
@@ -366,8 +389,7 @@ class CoreCommandsCoverageTest {
 
     assertTrue(run(console, arguments.split(" ")));
 
-    verify(console)
-        .sendMessage("Usage: /tcore stones give <lorestone|namestone> [player] [amount]");
+    said.once(console, "Usage: /tcore stones give <lorestone|namestone> [player] [amount]");
     verifyNoInteractions(items, playerInventory, targetInventory);
   }
 
@@ -377,7 +399,7 @@ class CoreCommandsCoverageTest {
 
     assertTrue(run(console, "stones", "give", "unknown"));
 
-    verify(console).sendMessage("Unknown stone: unknown");
+    said.once(console, "Unknown stone: unknown");
     verifyNoInteractions(items);
   }
 
@@ -387,8 +409,7 @@ class CoreCommandsCoverageTest {
 
     assertTrue(run(console, "stones", "give", "lorestone"));
 
-    verify(console)
-        .sendMessage("Console must name a player: /tcore stones give <stone> <player> [amount]");
+    said.once(console, "Console must name a player: /tcore stones give <stone> <player> [amount]");
     verifyNoInteractions(items);
   }
 
@@ -398,7 +419,7 @@ class CoreCommandsCoverageTest {
 
     assertTrue(run(console, "stones", "give", "lorestone", "Offline"));
 
-    verify(console).sendMessage("Player not found: Offline");
+    said.once(console, "Player not found: Offline");
     verifyNoInteractions(items, playerInventory, targetInventory);
   }
 
@@ -412,7 +433,7 @@ class CoreCommandsCoverageTest {
     verify(items).template(kind);
     verify(playerInventory).addItem(stone);
     assertEquals(1, stone.getAmount());
-    verify(player).sendMessage("§aGave 1x " + name.toLowerCase(Locale.ROOT) + " to Player.");
+    said.once(player, "Gave 1x " + name.toLowerCase(Locale.ROOT) + " to Player.");
     verifyNoInteractions(targetInventory);
   }
 
@@ -425,7 +446,7 @@ class CoreCommandsCoverageTest {
 
     verify(targetInventory).addItem(stone);
     assertEquals(expected, stone.getAmount());
-    verify(console).sendMessage("§aGave " + expected + "x lorestone to Target.");
+    said.once(console, "Gave " + expected + "x lorestone to Target.");
   }
 
   @ParameterizedTest
@@ -435,7 +456,7 @@ class CoreCommandsCoverageTest {
 
     assertTrue(run(console, "stones", "give", "lorestone", "Target", amount));
 
-    verify(console).sendMessage("Invalid amount: " + amount);
+    said.once(console, "Invalid amount: " + amount);
     verifyNoInteractions(items, targetInventory);
   }
 
@@ -446,7 +467,7 @@ class CoreCommandsCoverageTest {
 
     assertTrue(run(console, "stones", "give", "lorestone", "Target"));
 
-    verify(console).sendMessage("Lorestones are not initialised.");
+    said.once(console, "Lorestones are not initialised.");
     verifyNoInteractions(items, targetInventory);
   }
 
@@ -457,7 +478,7 @@ class CoreCommandsCoverageTest {
 
     assertTrue(run(console, "stones", "give", "lorestone", "Target"));
 
-    verify(console).sendMessage("That stone is not configured or could not be resolved.");
+    said.once(console, "That stone is not configured or could not be resolved.");
     verifyNoInteractions(targetInventory);
   }
 

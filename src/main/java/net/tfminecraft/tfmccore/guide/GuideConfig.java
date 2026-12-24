@@ -34,14 +34,14 @@ public final class GuideConfig {
     /** Any scheme prefix such as https:, ftp: or mailto:; a path with one that is not a full http(s) address is refused. */
     private static final Pattern SCHEME = Pattern.compile("^[a-zA-Z][a-zA-Z0-9+.-]*:");
     private static final Map<String, String> DEFAULT_MESSAGES = Map.of(
-            "header", "<gold><b>Gameplay Guide</b></gold> <dark_gray>|</dark_gray> <gray>Click a topic to open its page on the website.",
-            "topic", "<dark_gray> » </dark_gray><open><yellow><title></yellow></open> <suggest><dark_gray>[/guide <id>]</dark_gray></suggest>",
-            "topic-hover", "<gray><description>",
-            "suggest-hover", "<gray>Click to type <white>/guide <id></white>",
-            "link", "<gold>Gameplay Guide: </gold><open><yellow><u><title></u></yellow></open> <gray><description>",
-            "link-hover", "<gray>Open <white><url></white>",
-            "unknown", "<red>There is no guide topic called <yellow><topic></yellow>.",
-            "empty", "<red>No guide topics are set up yet.");
+            "header", "<accent><b>Gameplay Guide</b></accent> <sep>|</sep> <text>Click a topic to open its page on the website.",
+            "topic", "<sep> ■ </sep><open><accent><u><title></u></accent></open> <suggest><muted>[/guide <id>]</muted></suggest>",
+            "topic-hover", "<text><description>",
+            "suggest-hover", "<hint>Click to type <val>/guide <id></val>",
+            "link", "<accent>Gameplay Guide: <open><u><title></u></open></accent> <text><description>",
+            "link-hover", "<hint>Open <val><url></val>",
+            "unknown", "<error>There is no guide topic called <val><topic></val>.",
+            "empty", "<error>No guide topics are set up yet.");
 
     private volatile YamlConfiguration config = new YamlConfiguration();
     private volatile Map<String, Topic> topics = Map.of();

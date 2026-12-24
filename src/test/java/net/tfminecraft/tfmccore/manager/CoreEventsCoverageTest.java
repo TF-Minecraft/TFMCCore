@@ -32,6 +32,7 @@ import net.tfminecraft.tlibs.TLibs;
 import net.tfminecraft.tlibs.armour.ArmorEquipEvent;
 import net.tfminecraft.tlibs.objects.api.ItemAPI;
 import net.tfminecraft.tlibs.objects.api.subapi.ItemChecker;
+import net.tfminecraft.tfmccore.testsupport.Said;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -81,6 +82,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 
 class CoreEventsCoverageTest {
+  @org.junit.jupiter.api.extension.RegisterExtension final Said said = new Said();
   private static final UUID PLAYER_ID = UUID.fromString("93db1bc5-e9ef-48d9-bc1d-eaf8394571bf");
 
   private record MaterialTag(NamespacedKey key, Set<Material> values) implements Tag<Material> {
@@ -316,13 +318,13 @@ class CoreEventsCoverageTest {
     when(allowed.getPlayer()).thenReturn(player);
     manager.blockConsume(allowed);
     verify(allowed, never()).setCancelled(anyBoolean());
-    verify(player, never()).sendMessage(anyString());
+    said.nothing();
     PlayerItemConsumeEvent blocked = mock(PlayerItemConsumeEvent.class);
     doReturn(stack(Material.POTION)).when(blocked).getItem();
     when(blocked.getPlayer()).thenReturn(player);
     manager.blockConsume(blocked);
     verify(blocked).setCancelled(true);
-    verify(player).sendMessage("§cYou cannot eat or drink that!");
+    assertEquals(List.of("You cannot eat or drink that"), said.only(player));
   }
 
   @Test

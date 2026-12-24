@@ -4,7 +4,6 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
-import org.bukkit.ChatColor;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Registry;
 import org.bukkit.Sound;
@@ -24,6 +23,7 @@ import org.bukkit.potion.PotionEffectType;
 
 import net.tfminecraft.tlibs.TLibs;
 import net.tfminecraft.tfmccore.TFMCCore;
+import net.tfminecraft.tfmccore.Texts;
 
 public class WhistleListener implements Listener {
 
@@ -52,7 +52,7 @@ public class WhistleListener implements Listener {
         long lastUse = cooldowns.getOrDefault(uuid, 0L);
         long remaining = lastUse + WhistleConfig.cooldownSeconds * 1000L - now;
         if (remaining > 0) {
-            sendMessage(player, WhistleConfig.cooldownMessage.replace("%seconds%", String.valueOf((remaining + 999) / 1000)));
+            Texts.send(player, "whistle.cooldown", "seconds", (remaining + 999) / 1000);
             return;
         }
         cooldowns.put(uuid, now);
@@ -71,9 +71,9 @@ public class WhistleListener implements Listener {
             count++;
         }
         if (count > 0) {
-            sendMessage(player, WhistleConfig.highlightedMessage.replace("%count%", String.valueOf(count)));
+            Texts.send(player, "whistle.highlighted", "count", count);
         } else {
-            sendMessage(player, WhistleConfig.noAnimalsMessage);
+            Texts.send(player, "whistle.no-animals");
         }
     }
 
@@ -120,13 +120,6 @@ public class WhistleListener implements Listener {
             warn("Invalid sound type in animal whistle config: " + raw);
         }
         return cachedSound;
-    }
-
-    // Keep the existing legacy text representation, formatting, and exact-string comparisons.
-    @SuppressWarnings("deprecation")
-    private void sendMessage(Player player, String message) {
-        if (message == null || message.isEmpty()) return;
-        player.sendMessage(ChatColor.translateAlternateColorCodes('&', message));
     }
 
     private void warn(String message) {

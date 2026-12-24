@@ -42,9 +42,9 @@ public final class WhistleConfigLoader {
         WhistleConfig.soundName = config.getString("sound.type", WhistleConfig.soundName);
         WhistleConfig.soundVolume = (float) config.getDouble("sound.volume", WhistleConfig.soundVolume);
         WhistleConfig.soundPitch = (float) config.getDouble("sound.pitch", WhistleConfig.soundPitch);
-        WhistleConfig.highlightedMessage = config.getString("messages.highlighted", WhistleConfig.highlightedMessage);
-        WhistleConfig.noAnimalsMessage = config.getString("messages.no-animals", WhistleConfig.noAnimalsMessage);
-        WhistleConfig.cooldownMessage = config.getString("messages.cooldown", WhistleConfig.cooldownMessage);
+        if (config.contains("messages")) {
+            info("animal-whistle-config.yml: its messages section can be removed; these texts are now in messages.yml.");
+        }
         return true;
     }
 
@@ -52,6 +52,13 @@ public final class WhistleConfigLoader {
         TFMCCore instance = TFMCCore.getInstance();
         if (instance != null) {
             instance.getLogger().warning(message);
+        }
+    }
+
+    private static void info(String message) {
+        TFMCCore instance = TFMCCore.getInstance();
+        if (instance != null) {
+            instance.getLogger().info(message);
         }
     }
 

@@ -12,7 +12,7 @@ hints:
   # for the same question.
   cooldown-seconds: 3
 
-# MiniMessage, as in guide.yml. <title>, <url> and <query> are plain text; <open>...</open> opens the page.
+# MiniMessage and the shared colours, as in guide.yml. <title>, <url> and <query> are plain text; <open>...</open> opens the page.
 messages:
   hint: "<#C9A24F><b>TIP:</b></#C9A24F> <#AAAAAA>The guide may answer that: <open><#C9A24F><u><title></u></#C9A24F></open>"
   results: "<#C9A24F><b>Gameplay Guide</b></#C9A24F> <#555555>|</#555555> <#AAAAAA>Results for <#FFFFFF><query></#FFFFFF>"

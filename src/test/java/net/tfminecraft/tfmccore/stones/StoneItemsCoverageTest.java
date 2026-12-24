@@ -322,41 +322,6 @@ class StoneItemsCoverageTest {
     verify(player, never()).getLocation();
   }
 
-  @ParameterizedTest
-  @NullAndEmptySource
-  void absentMessageTemplatesDoNotSendAnything(String message) {
-    Player player = mock(Player.class);
-
-    items.msg(player, message);
-
-    verifyNoInteractions(player);
-  }
-
-  @Test
-  void messagesSubstituteCompletePairsAndTranslateColors() {
-    Player player = mock(Player.class);
-
-    items.msg(
-        player,
-        "&aGave %amount%x to %player%. %left%",
-        "%amount%",
-        "3",
-        "%player%",
-        "Ada",
-        "%left%");
-
-    verify(player).sendMessage("§aGave 3x to Ada. %left%");
-  }
-
-  @Test
-  void literalMessagesDoNotNeedPlaceholderArguments() {
-    Player player = mock(Player.class);
-
-    items.msg(player, "&eReady");
-
-    verify(player).sendMessage("§eReady");
-  }
-
   private ItemStack stack(boolean air) {
     ItemStack stack = mock(ItemStack.class);
     Material material = mock(Material.class);

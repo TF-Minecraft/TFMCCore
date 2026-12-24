@@ -62,6 +62,7 @@ import net.tfminecraft.tfmccore.guide.GuideHelpopListener;
 import net.tfminecraft.tfmccore.guide.GuideSearch;
 import net.tfminecraft.tfmccore.stones.StoneListener;
 import net.tfminecraft.tfmccore.testsupport.TestRegistryAccess;
+import net.tfminecraft.tfmccore.testsupport.Said;
 import net.tfminecraft.tfmccore.tfmc.TfmcCommand;
 import net.tfminecraft.tfmccore.tfmc.TfmcConfig;
 import net.tfminecraft.tfmccore.tfmc.TfmcCooldowns;
@@ -101,6 +102,7 @@ import org.mockito.MockedStatic;
 import org.mockito.exceptions.base.MockitoException;
 
 class PluginLifecycleCoverageTest {
+  @org.junit.jupiter.api.extension.RegisterExtension final Said said = new Said();
   private static final List<String> CONFIGS =
       List.of(
           "config.yml",
@@ -366,6 +368,52 @@ class PluginLifecycleCoverageTest {
   }
 
   @Test
+  void aFirstStartWritesAnEmptyMessageFileAndTheShippedTextsBesideIt() throws Exception {
+    try (Rig rig = new Rig()) {
+      rig.plugin.onEnable();
+
+      Path live = rig.folder.resolve("messages.yml");
+      assertTrue(Files.readAllLines(live).stream().allMatch(line -> line.startsWith("#")));
+      assertEquals(
+          YamlConfiguration.loadConfiguration(new File("src/main/resources/messages.yml")).getValues(true).keySet(),
+          YamlConfiguration.loadConfiguration(rig.folder.resolve("messages-default.yml").toFile()).getValues(true).keySet());
+      Files.writeString(live, "consume:\n  blocked: 'No.'\n");
+
+      rig.plugin.onEnable();
+
+      assertEquals("consume:\n  blocked: 'No.'\n", Files.readString(live), "The server's own texts stay");
+      assertEquals(List.of(), Texts.problems());
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"broken", "folder", "failed"})
+  void unusableTextsNeverStopTheStartOrTouchSavedData(String scenario) throws Exception {
+    try (Rig rig = new Rig()) {
+      Path live = rig.folder.resolve("messages.yml");
+      Files.writeString(rig.folder.resolve("stats.db"), "saved stats");
+      if (scenario.equals("broken")) Files.writeString(live, "consume: {blocked: 'No");
+      if (scenario.equals("folder")) Files.createDirectories(live);
+      if (scenario.equals("failed"))
+        doThrow(new IllegalStateException("broken jar")).when(rig.plugin).getResource(anyString());
+      when(rig.statsConfig.isEnabled()).thenReturn(true);
+
+      rig.plugin.onEnable();
+
+      rig.stats.verify(() -> StatManager.init(rig.plugin, rig.statsConfig));
+      assertTrue(rig.listeners.contains(rig.whistles.constructed().getFirst()));
+      assertTrue(rig.listeners.contains(rig.stones.constructed().getFirst()));
+      assertNotNull(rig.commandHandler);
+      rig.plugin.sendResourcePack(rig.player);
+      said.once(rig.player, "The TFMC resource pack is currently unavailable.");
+      rig.plugin.onDisable();
+      verify(rig.stones.constructed().getFirst()).refundAll();
+      assertEquals("saved stats", Files.readString(rig.folder.resolve("stats.db")));
+      if (scenario.equals("broken")) assertEquals("consume: {blocked: 'No", Files.readString(live));
+    }
+  }
+
+  @Test
   void chatIsReadForGuideHintsWhenRpCharactersIsInstalledButNotEnabledYet() throws Exception {
     try (Rig rig = new Rig()) {
       Plugin rpCharacters = mock(Plugin.class);
@@ -576,7 +624,7 @@ class PluginLifecycleCoverageTest {
 
         when(gate.loading(rig.player.getUniqueId())).thenReturn(true);
         rig.plugin.sendResourcePack(rig.player);
-        verify(rig.player).sendMessage("Your resource pack is already loading.");
+        said.once(rig.player, "Your resource pack is already loading.");
         rig.itemsAdder.verifyNoInteractions();
         when(gate.loading(rig.player.getUniqueId())).thenReturn(false);
         rig.plugin.sendResourcePack(rig.player);
@@ -663,7 +711,7 @@ class PluginLifecycleCoverageTest {
           verify(service).close();
           rig.itemsAdder.verifyNoInteractions();
         } else if (scenario.equals("absent")) {
-          verify(rig.player).sendMessage("TFMC resource pack is currently unavailable.");
+          said.once(rig.player, "The TFMC resource pack is currently unavailable.");
           assertTrue(rig.listeners.stream().noneMatch(ResourcePackListener.class::isInstance));
           rig.itemsAdder.verifyNoInteractions();
         } else {
@@ -775,6 +823,10 @@ class PluginLifecycleCoverageTest {
         doReturn(folder.toFile()).when(plugin).getDataFolder();
         doReturn(server).when(plugin).getServer();
         doReturn(logger).when(plugin).getLogger();
+        doReturn("TFMCCore").when(plugin).getName();
+        doAnswer(call -> TFMCCore.class.getResourceAsStream("/" + call.getArgument(0)))
+            .when(plugin)
+            .getResource(anyString());
         doReturn(coreCommand).when(plugin).getCommand("tcore");
         doReturn(silentCommand).when(plugin).getCommand("silentpermission");
         doReturn(lifecycle).when(plugin).getLifecycleManager();

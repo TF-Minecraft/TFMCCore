@@ -1,12 +1,10 @@
 package net.tfminecraft.tfmccore.stones;
 
-import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 
 import net.tfminecraft.tlibs.TLibs;
 import net.tfminecraft.tfmccore.TFMCCore;
-import net.tfminecraft.tfmccore.util.TextUtil;
 
 public class StoneItems {
 
@@ -63,15 +61,6 @@ public class StoneItems {
         for (ItemStack leftover : player.getInventory().addItem(item).values()) {
             player.getWorld().dropItemNaturally(player.getLocation(), leftover);
         }
-    }
-
-    public void msg(CommandSender sender, String template, String... placeholderPairs) {
-        if (template == null || template.isEmpty()) return;
-        String message = template;
-        for (int i = 0; i + 1 < placeholderPairs.length; i += 2) {
-            message = message.replace(placeholderPairs[i], placeholderPairs[i + 1]);
-        }
-        sender.sendMessage(TextUtil.color(message));
     }
 
     // Throws whatever TLibs throws; callers decide whether that fails open or closed.
