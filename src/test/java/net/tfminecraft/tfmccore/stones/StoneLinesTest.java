@@ -12,6 +12,7 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.bukkit.Bukkit;
+import org.bukkit.NamespacedKey;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataContainer;
@@ -48,6 +49,7 @@ class StoneLinesTest {
   private MockedStatic<Bukkit> bukkit;
   private MockedStatic<NBTItem> nbt;
   private PluginManager plugins;
+  private boolean mageWeapon;
 
   @BeforeEach
   void setup() {
@@ -127,7 +129,7 @@ class StoneLinesTest {
     Look changed = look(with(BUILT, "§7Tier II", "Two"), null);
     changed.text = start.text;
     StoneLines.carryOverChanges(start.item, changed.item);
-    assertEquals(with(BUILT, "§7Tier II", "Two", "Mine"), text(changed));
+    assertEquals(with(BUILT, "§7Tier II", "Two", "§5Mine"), text(changed));
     assertEquals(start.text, changed.text);
   }
 
@@ -137,7 +139,7 @@ class StoneLinesTest {
     start.text = "§rMine";
     Look rebuilt = look(BUILT, null);
     StoneLines.carryOverChanges(start.item, rebuilt.item);
-    assertEquals(with(BUILT, "Mine"), text(rebuilt));
+    assertEquals(with(BUILT, "§5Mine"), text(rebuilt), "In vanilla's lore colour, which it had already");
     assertEquals(start.text, rebuilt.text);
   }
 
@@ -160,7 +162,49 @@ class StoneLinesTest {
     old.text = "§rMine";
     Look bare = look(null, null);
     StoneLines.carryOver(old.item, bare.item);
-    assertEquals(List.of("Mine"), text(bare));
+    assertEquals(List.of("§5Mine"), text(bare));
+  }
+
+  @Test
+  void aBareCountNeverReachesIntoMagicsBlock() {
+    mageWeapon = true;
+    List<String> staff = with(BUILT, "§7Tier II", "§7Resonance", "§x§3§b§8§2§6§8Aura §7IV", "§bEmber §7-", "§5Rift §75%");
+    assertEquals(List.of(), counted(staff, 2, BUILT_JSON), "The stone lines were lost earlier");
+    assertEquals(List.of(), counted(staff, staff.size(), BUILT_JSON), "As many lines as counted");
+    assertEquals(List.of("Chapter IV", "Two"), counted(with(staff, "Chapter IV", "Two"), 5, BUILT_JSON));
+    assertEquals(List.of("Two"), counted(with(staff, "Mine", "Two"), 1, BUILT_JSON));
+    assertEquals(List.of("Only this"), counted(List.of("Only this"), 1, BUILT_JSON), "After clear");
+    List<String> broken = with(BUILT, "§7Unattuned", "§7Apply a charged charge at the station", "", "§5Damaged",
+        "§7Missing parts: core", "§7Holding 1 loose rune", "§7Right-click an empty station to reclaim");
+    assertEquals(List.of(), counted(broken, 1, BUILT_JSON));
+    assertEquals(List.of("Mine"), counted(with(broken, "Mine"), 9, BUILT_JSON));
+  }
+
+  @Test
+  void onOtherItemsALineLikeMagicsIsAPlayersLine() {
+    assertEquals(List.of("Resonance", "§bAura §7IV"), counted(with(BUILT, "Resonance", "§bAura §7IV"), 2, BUILT_JSON));
+  }
+
+  @Test
+  void linesAloneLeaveTheNameOfTheNewItem() {
+    Look old = look(with(BUILT, "Mine"), null);
+    old.text = "§rMine";
+    old.name = Component.text("Longbow");
+    Look updated = look(BUILT, null);
+    updated.name = Component.text("Great Longbow");
+    assertSame(updated.item, StoneLines.carryOverLines(old.item, updated.item));
+    assertEquals(Component.text("Great Longbow"), updated.name);
+    assertEquals(with(BUILT, "§5Mine"), text(updated));
+    assertEquals(old.text, updated.text);
+  }
+
+  @Test
+  void aBuildAddsTheLinesBelowItsOwnLore() {
+    Look built = look(BUILT, null);
+    StoneLines.append(built.item, List.of("§rMine", "§r§cTwo"));
+    assertEquals(with(BUILT, "§5Mine", "§cTwo"), text(built));
+    verify(built.item).setItemMeta(built.meta);
+    assertEquals("§rMine\n§r§cTwo", StoneLines.textTag(List.of("§rMine", "§r§cTwo")).getValue());
   }
 
   @Test
@@ -271,6 +315,7 @@ class StoneLinesTest {
     look.count = counted;
     PersistentDataContainer data = mock(PersistentDataContainer.class);
     when(look.item.getItemMeta()).thenReturn(look.meta);
+    when(data.has(new NamespacedKey("magic", "gear_archetype"))).thenReturn(mageWeapon);
     when(look.meta.getPersistentDataContainer()).thenReturn(data);
     when(look.meta.hasLore()).thenAnswer(call -> look.lore != null);
     when(look.meta.getLore()).thenAnswer(call -> text(look));

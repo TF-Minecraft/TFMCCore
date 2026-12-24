@@ -44,7 +44,7 @@ public final class BookCopyUnblocker implements Listener {
     public static BookCopyUnblocker register(JavaPlugin plugin) {
         BookCopyUnblocker unblocker = new BookCopyUnblocker(plugin, InventoryClickEvent.getHandlerList());
         plugin.getServer().getPluginManager().registerEvents(unblocker, plugin);
-        // MMOItems is not a dependency: it registers its handlers in its own onEnable, before or after ours
+        // MMOItems registers its handlers in its own onEnable, before or after ours
         if (plugin.getServer().getPluginManager().isPluginEnabled("MMOItems")) unblocker.wrapAndLog();
         return unblocker;
     }

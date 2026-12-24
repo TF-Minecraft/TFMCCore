@@ -2,6 +2,7 @@ package net.tfminecraft.tfmccore.stones;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
 
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
@@ -17,12 +18,14 @@ import com.google.gson.JsonParser;
 import io.lumine.mythic.lib.api.item.ItemTag;
 import io.lumine.mythic.lib.api.item.NBTItem;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 
 // ====================================
-// The text stones put on an item. MMOItems builds an item again from its own data when a gem
-// goes in or comes out, and that data knows nothing about lorestone lines or a namestone name.
+// The text stones put on an item. MMOItems builds an item again from its own data when a gem goes
+// in or comes out or its values change, and that data knows nothing about lorestone lines or a
+// namestone name.
 // ====================================
 final class StoneLines {
 
@@ -39,6 +42,16 @@ final class StoneLines {
     private static final String ID = "MMOITEMS_ITEM_ID";
     private static final String SOCKETS = "MMOITEMS_GEM_STONES";
     private static final String BUILT_LORE = "MMOITEMS_DYNAMIC_LORE";
+
+    // Magic writes a block below the lore MMOItems built for its weapons, and stone lines come below
+    // that. The weapon's key, the label the block always has, and the lines that can follow it: an
+    // element with its tier in another colour, or one of the texts (Magic: WeaponLore).
+    private static final NamespacedKey MAGIC_WEAPON = new NamespacedKey("magic", "gear_archetype");
+    private static final Pattern MAGIC_LABEL = Pattern.compile("Resonance|Unattuned");
+    private static final Pattern MAGIC_ELEMENT = Pattern.compile(".+ (§.)+(-|[IVXLCDM]+)");
+    private static final Pattern MAGIC_LINE = Pattern.compile("|Rift \\d+%|Damaged"
+            + "|Apply a charged charge at the station|Missing parts: .+|Holding \\d+ loose runes?"
+            + "|Right-click an empty station to reclaim");
 
     private static final LegacyComponentSerializer LEGACY = LegacyComponentSerializer.builder()
             .character('§').hexColors().useUnusualXRepeatedCharacterHexFormat().build();
@@ -86,9 +99,32 @@ final class StoneLines {
         if (lines.isEmpty()) {
             nbt.removeTag(TEXT);
         } else {
-            nbt.addTag(new ItemTag(TEXT, String.join("\n", lines)));
+            nbt.addTag(textTag(lines));
         }
         return nbt.toItem();
+    }
+
+    static ItemTag textTag(List<String> lines) {
+        return new ItemTag(TEXT, String.join("\n", lines));
+    }
+
+    // Adds the lines below the lore the item has.
+    static void append(ItemStack item, List<String> lines) {
+        ItemMeta meta = item.getItemMeta();
+        append(meta, lines);
+        item.setItemMeta(meta);
+    }
+
+    // Upright and, without a colour of its own, in vanilla's lore colour, like the original line. That
+    // colour is written out because plugins that read and write lore as plain text lose the upright.
+    private static void append(ItemMeta meta, List<String> lines) {
+        List<Component> lore = meta.hasLore() ? new ArrayList<>(meta.lore()) : new ArrayList<>();
+        for (String line : lines) {
+            // style-ok: vanilla's own lore colour, so the line looks the same
+            lore.add(Component.empty().color(NamedTextColor.DARK_PURPLE)
+                    .decoration(TextDecoration.ITALIC, false).append(LEGACY.deserialize(line)));
+        }
+        meta.lore(lore);
     }
 
     // Whether a gem went in or came out: the same MMOItem, with other sockets.
@@ -102,22 +138,27 @@ final class StoneLines {
     // Puts the old item's name and stone lines on the rebuilt one and returns it. An item that
     // still has the text tag was not built again since, so it only gets lines that were replaced.
     static ItemStack carryOver(ItemStack old, ItemStack rebuilt) {
-        return carryOver(old, rebuilt, of(old));
+        return carryOver(old, rebuilt, of(old), true);
+    }
+
+    // The same without touching the name of the rebuilt item.
+    static ItemStack carryOverLines(ItemStack old, ItemStack rebuilt) {
+        return carryOver(old, rebuilt, of(old), false);
     }
 
     // The same for an item other plugins changed, which may not have been built again at all. With
     // only a count there is no telling, and its lines could end up on it twice.
     static ItemStack carryOverChanges(ItemStack before, ItemStack after) {
-        return carryOver(before, after, tag(before, TEXT).isEmpty() ? List.of() : of(before));
+        return carryOver(before, after, tag(before, TEXT).isEmpty() ? List.of() : of(before), true);
     }
 
-    private static ItemStack carryOver(ItemStack old, ItemStack rebuilt, List<String> lines) {
+    private static ItemStack carryOver(ItemStack old, ItemStack rebuilt, List<String> lines, boolean name) {
         ItemMeta from = old.getItemMeta();
         ItemMeta to = rebuilt.getItemMeta();
         if (from == null || to == null) {
             return rebuilt;
         }
-        if (from.hasDisplayName()) {
+        if (name && from.hasDisplayName()) {
             to.displayName(from.displayName());
         }
         List<String> missing = new ArrayList<>(lines);
@@ -125,13 +166,7 @@ final class StoneLines {
             of(rebuilt).forEach(missing::remove);
         }
         if (!missing.isEmpty()) {
-            List<Component> lore = to.hasLore() ? new ArrayList<>(to.lore()) : new ArrayList<>();
-            for (String line : missing) {
-                // Upright like the original line, not in vanilla's italic lore default.
-                lore.add(Component.empty().decoration(TextDecoration.ITALIC, false)
-                        .append(LEGACY.deserialize(line)));
-            }
-            to.lore(lore);
+            append(to, missing);
         }
         rebuilt.setItemMeta(to);
         return missing.isEmpty() ? rebuilt : remember(rebuilt, lines);
@@ -144,11 +179,26 @@ final class StoneLines {
             return 0;
         }
         List<String> built = builtLore(item);
+        int magic = item.getItemMeta().getPersistentDataContainer().has(MAGIC_WEAPON) ? magicEnd(lore) : 0;
         // After "clear" only stone lines are left.
-        if (lore.size() == count && !plain(lore).equals(plain(built))) {
+        if (magic == 0 && lore.size() == count && !plain(lore).equals(plain(built))) {
             return count;
         }
-        return Math.min(count, Math.max(0, lore.size() - built.size()));
+        return Math.min(count, Math.max(0, lore.size() - Math.max(built.size(), magic)));
+    }
+
+    // The line after Magic's block, or 0 without one.
+    private static int magicEnd(List<String> lore) {
+        List<String> plain = plain(lore);
+        int end = lore.size();
+        while (end > 0 && !MAGIC_LABEL.matcher(plain.get(end - 1)).matches()) {
+            end--;
+        }
+        while (end > 0 && end < lore.size() && (MAGIC_LINE.matcher(plain.get(end)).matches()
+                || MAGIC_ELEMENT.matcher(lore.get(end)).matches())) {
+            end++;
+        }
+        return end;
     }
 
     @SuppressWarnings("deprecation")

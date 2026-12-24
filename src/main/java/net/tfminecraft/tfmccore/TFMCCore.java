@@ -54,6 +54,7 @@ import net.tfminecraft.tfmccore.stats.categories.vehicles.VehiclesStatCategory;
 import net.tfminecraft.tfmccore.stats.categories.vehicles.VehiclesStatConfig;
 import net.tfminecraft.tfmccore.stones.LorestoneConfigLoader;
 import net.tfminecraft.tfmccore.stones.StoneItems;
+import net.tfminecraft.tfmccore.stones.ItemUpdateListener;
 import net.tfminecraft.tfmccore.stones.StoneListener;
 import net.tfminecraft.tfmccore.tfmc.BukkitTfmcActions;
 import net.tfminecraft.tfmccore.tfmc.TfmcCommand;
@@ -332,6 +333,10 @@ public class TFMCCore extends JavaPlugin{
         stoneItems = new StoneItems();
         stoneListener = new StoneListener(stoneItems);
         getServer().getPluginManager().registerEvents(stoneListener, this);
+        // Installed is enough: our servers enable MMOItems after TFMCCore, soft dependency or not.
+        if (getServer().getPluginManager().getPlugin("MMOItems") != null) {
+            getServer().getPluginManager().registerEvents(new ItemUpdateListener(), this);
+        }
     }
 
     public static StoneItems getStoneItems() {
