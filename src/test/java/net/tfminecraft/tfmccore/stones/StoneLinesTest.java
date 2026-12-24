@@ -164,6 +164,28 @@ class StoneLinesTest {
   }
 
   @Test
+  void linesAloneLeaveTheNameOfTheNewItem() {
+    Look old = look(with(BUILT, "Mine"), null);
+    old.text = "§rMine";
+    old.name = Component.text("Longbow");
+    Look updated = look(BUILT, null);
+    updated.name = Component.text("Great Longbow");
+    assertSame(updated.item, StoneLines.carryOverLines(old.item, updated.item));
+    assertEquals(Component.text("Great Longbow"), updated.name);
+    assertEquals(with(BUILT, "§5Mine"), text(updated));
+    assertEquals(old.text, updated.text);
+  }
+
+  @Test
+  void aBuildAddsTheLinesBelowItsOwnLore() {
+    Look built = look(BUILT, null);
+    StoneLines.append(built.item, List.of("§rMine", "§r§cTwo"));
+    assertEquals(with(BUILT, "§5Mine", "§cTwo"), text(built));
+    verify(built.item).setItemMeta(built.meta);
+    assertEquals("§rMine\n§r§cTwo", StoneLines.textTag(List.of("§rMine", "§r§cTwo")).getValue());
+  }
+
+  @Test
   void aBareCountStandsForTheLastLines() {
     assertEquals(List.of("a", "b"), counted(with(BUILT, "a", "b"), 2, BUILT_JSON));
     assertEquals(List.of("New line"), counted(with(BUILT, "New line"), 3, BUILT_JSON), "Two were lost");
