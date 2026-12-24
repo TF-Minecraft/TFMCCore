@@ -9,6 +9,7 @@ import io.lumine.mythic.lib.api.item.NBTItem;
 import io.papermc.paper.registry.RegistryKey;
 import java.util.List;
 import java.util.function.Consumer;
+import java.util.logging.Logger;
 import net.Indyuce.mmoitems.MMOItems;
 import net.Indyuce.mmoitems.api.ReforgeOptions;
 import net.Indyuce.mmoitems.api.event.GenerateLoreEvent;
@@ -88,6 +89,21 @@ class ItemUpdateListenerTest {
       verify(builder, never()).addFutureActionItemstack(any());
     }
     listener.onBuild(new GenerateLoreEvent(mock(MMOItem.class), mock(LoreBuilder.class), List.of(), List.of()));
+  }
+
+  @Test
+  void withAnotherMmoItemsVersionBuildsStayAsTheyAre() throws Exception {
+    LoreBuilder lore = mock(LoreBuilder.class);
+    ItemUpdateListener unsupported;
+    try (var bukkit = mockStatic(Bukkit.class)) {
+      Logger log = mock(Logger.class);
+      bukkit.when(Bukkit::getLogger).thenReturn(log);
+      unsupported = new ItemUpdateListener("renamed");
+      verify(log).warning(contains("MMOItems"));
+    }
+    unsupported.onBuild(new GenerateLoreEvent(mock(MMOItem.class), lore, List.of(), List.of()));
+    verifyNoInteractions(lore);
+    lines.verifyNoInteractions();
   }
 
   @Test

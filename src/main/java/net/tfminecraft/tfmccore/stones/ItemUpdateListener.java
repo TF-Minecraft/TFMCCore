@@ -25,14 +25,24 @@ import net.Indyuce.mmoitems.api.item.mmoitem.ReadMMOItem;
 // ====================================
 public final class ItemUpdateListener implements Listener {
 
-    private static final Field BUILDER = builderField();
+    // MMOItems offers no way from the event to the item that is read, only through this field.
+    private final Field builderField;
+
+    public ItemUpdateListener() {
+        this("parent");
+    }
+
+    ItemUpdateListener(String builderField) {
+        this.builderField = field(builderField);
+    }
 
     // The stone lines and their tag become part of the build, so whoever asked for it gets them.
     // The event is the only one that tells which item is being built again.
     @SuppressWarnings("deprecation")
     @EventHandler(priority = EventPriority.HIGHEST)
-    public void onBuild(GenerateLoreEvent event) {
-        ItemStackBuilder builder = builderOf(event.getBuilder());
+    public void onBuild(GenerateLoreEvent event) throws IllegalAccessException {
+        ItemStackBuilder builder = builderField == null
+                ? null : (ItemStackBuilder) builderField.get(event.getBuilder());
         if (builder == null || !(builder.getMMOItem() instanceof ReadMMOItem read)) {
             return;
         }
@@ -68,18 +78,9 @@ public final class ItemUpdateListener implements Listener {
         return !shown.equals(built.getItemMeta().getDisplayName());
     }
 
-    // MMOItems offers no way from the event to the item that is read, only through this field.
-    private static ItemStackBuilder builderOf(LoreBuilder lore) {
+    private static Field field(String name) {
         try {
-            return BUILDER == null ? null : (ItemStackBuilder) BUILDER.get(lore);
-        } catch (IllegalAccessException ex) {
-            return null;
-        }
-    }
-
-    private static Field builderField() {
-        try {
-            Field field = LoreBuilder.class.getDeclaredField("parent");
+            Field field = LoreBuilder.class.getDeclaredField(name);
             field.setAccessible(true);
             return field;
         } catch (NoSuchFieldException ex) {

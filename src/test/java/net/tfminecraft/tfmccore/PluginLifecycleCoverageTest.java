@@ -56,6 +56,7 @@ import net.tfminecraft.tfmccore.stats.categories.vehicles.VehiclesStatConfig;
 import net.tfminecraft.tfmccore.stones.LorestoneConfigLoader;
 import net.tfminecraft.tfmccore.books.BookCopyUnblocker;
 import net.tfminecraft.tfmccore.books.BookGlintStamper;
+import net.tfminecraft.tfmccore.stones.ItemUpdateListener;
 import net.tfminecraft.tfmccore.stones.StoneItems;
 import net.tfminecraft.tfmccore.guide.GuideChatListener;
 import net.tfminecraft.tfmccore.guide.GuideHelpopListener;
@@ -364,6 +365,15 @@ class PluginLifecycleCoverageTest {
       verify(guideSearch).close();
       verify(rig.commands.constructed().getFirst()).shutdown();
       verify(rig.stones.constructed().getFirst()).refundAll();
+    }
+  }
+
+  @Test
+  void stoneTextFollowsItemUpdatesOnlyWithMmoItems() throws Exception {
+    try (Rig rig = new Rig()) {
+      when(rig.manager.isPluginEnabled("MMOItems")).thenReturn(true);
+      rig.plugin.onEnable();
+      assertTrue(rig.listeners.stream().anyMatch(ItemUpdateListener.class::isInstance));
     }
   }
 
