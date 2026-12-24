@@ -170,6 +170,15 @@ class TextsTest {
   }
 
   @Test
+  void aReloadThatFailsKeepsTheTexts() throws IOException {
+    load("stones: {cancelled: 'Back to you.'}");
+    when(plugin.getResource(anyString())).thenThrow(new IllegalStateException("zip file closed"));
+    assertDoesNotThrow(() -> reload("stones: {cancelled: 'New.'}"));
+    Texts.send(player, "stones.cancelled");
+    assertEquals(List.of("Back to you."), said.only(player));
+  }
+
+  @Test
   void whatAPlayerTypesNeverBecomesATagOrALink() {
     said.stopCatching();
     String typed = "<click:run_command:/op><red>&a{name}";

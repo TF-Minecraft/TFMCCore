@@ -64,8 +64,12 @@ public final class Texts {
     public static void reload(Plugin plugin) {
         if (messages == BUNDLED) {
             load(plugin);
-        } else {
+            return;
+        }
+        try {
             messages.reload();
+        } catch (RuntimeException | LinkageError failed) {
+            LOGGER.log(Level.SEVERE, "Could not read messages.yml again, keeping the texts as they were", failed);
         }
     }
 
