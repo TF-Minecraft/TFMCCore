@@ -178,8 +178,7 @@ public class StoneListener implements Listener {
         if (rebuilt == null || rebuilt.getType().isAir() || !StoneLines.gemsChanged(gemTarget, rebuilt)) {
             return;
         }
-        StoneLines.carryOver(gemTarget, rebuilt, true);
-        event.setCurrentItem(rebuilt);
+        event.setCurrentItem(StoneLines.carryOver(gemTarget, rebuilt));
     }
 
     // A tick later TLibs lets other plugins finish the item, which can build it once more. Compared
@@ -197,8 +196,7 @@ public class StoneListener implements Listener {
         if (start == null || rebuilt == null) {
             return;
         }
-        StoneLines.carryOver(start, rebuilt, false);
-        event.setNewItem(rebuilt);
+        event.setNewItem(StoneLines.carryOver(start, rebuilt));
     }
 
     // Main thread: the palette's click runs /tcore stones colour <colour>, which lands here.
@@ -302,6 +300,7 @@ public class StoneListener implements Listener {
         // Adventure components, which carry decorations explicitly and don't need this.
         String formatted = "§r" + TextUtil.color(text);
         String applied;
+        List<String> stoneLines = null;
 
         if (pd.kind() == Kind.LORE && text.equalsIgnoreCase("clear")) {
             if (!meta.hasLore()) {
@@ -309,13 +308,13 @@ public class StoneListener implements Listener {
                 return;
             }
             meta.setLore(null);
-            StoneLines.remember(meta, List.of());
+            stoneLines = List.of();
             applied = LorestoneConfig.clearedLoreMessage;
         } else if (pd.kind() == Kind.LORE) {
             List<String> lore = meta.hasLore() ? new ArrayList<>(meta.getLore()) : new ArrayList<>();
             lore.replaceAll(l -> l.startsWith("§r") ? l : "§r" + l);
             int maxLines = LorestoneConfig.maxLoreLines;
-            List<String> stoneLines = new ArrayList<>(StoneLines.of(current));
+            stoneLines = new ArrayList<>(StoneLines.of(current));
             if (stoneLines.size() >= maxLines) {
                 refund(player, pd, LorestoneConfig.tooManyLinesMessage, "%max%", String.valueOf(maxLines));
                 return;
@@ -323,7 +322,6 @@ public class StoneListener implements Listener {
             lore.add(formatted);
             meta.setLore(lore);
             stoneLines.add(formatted);
-            StoneLines.remember(meta, stoneLines);
             applied = LorestoneConfig.appliedLoreMessage;
         } else {
             meta.setDisplayName(formatted);
@@ -331,6 +329,9 @@ public class StoneListener implements Listener {
         }
 
         current.setItemMeta(meta);
+        if (stoneLines != null) {
+            current = StoneLines.remember(current, stoneLines);
+        }
         inventory.setItem(pd.slot(), current);
         items.msg(player, applied);
     }

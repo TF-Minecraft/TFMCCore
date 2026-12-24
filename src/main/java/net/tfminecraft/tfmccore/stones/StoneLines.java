@@ -1,7 +1,6 @@
 package net.tfminecraft.tfmccore.stones;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 
 import org.bukkit.Bukkit;
@@ -9,13 +8,13 @@ import org.bukkit.ChatColor;
 import org.bukkit.NamespacedKey;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
-import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 
+import io.lumine.mythic.lib.api.item.ItemTag;
 import io.lumine.mythic.lib.api.item.NBTItem;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -27,9 +26,12 @@ import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 // ====================================
 final class StoneLines {
 
-    // The lines stones have added, joined with line breaks (chat text cannot hold one).
-    static final NamespacedKey TEXT = new NamespacedKey("tfmccore", "lorestone_text");
-    // What 3.14.1 and 3.15.0 stored instead: only how many lines there are.
+    // The lines stones have added, joined with line breaks (chat text cannot hold one). A plain
+    // item tag on purpose: MMOItems drops it whenever it builds the item again, which tells that
+    // the lines are gone, and TLibs never copies it to another item like persistent data.
+    static final String TEXT = "TFMCCORE_STONE_TEXT";
+    // What 3.14.1 and 3.15.0 stored instead: only how many lines there are. Still used without
+    // MythicLib, which means no MMOItems and nothing that builds items again.
     static final NamespacedKey COUNT = new NamespacedKey("tfmccore", "lorestone_lines");
 
     // MMOItems tags: type, id, sockets with their gems, and the lore it built (a JSON list).
@@ -52,10 +54,10 @@ final class StoneLines {
             return List.of();
         }
         List<String> lore = meta.getLore();
-        PersistentDataContainer data = meta.getPersistentDataContainer();
-        String text = data.get(TEXT, PersistentDataType.STRING);
-        if (text == null) {
-            int lines = counted(item, lore, data.getOrDefault(COUNT, PersistentDataType.INTEGER, 0));
+        String text = tag(item, TEXT);
+        if (text.isEmpty()) {
+            int lines = counted(item, lore, meta.getPersistentDataContainer()
+                    .getOrDefault(COUNT, PersistentDataType.INTEGER, 0));
             return lore.subList(lore.size() - lines, lore.size());
         }
         List<String> left = plain(lore);
@@ -68,45 +70,52 @@ final class StoneLines {
         return found;
     }
 
-    static void remember(ItemMeta meta, List<String> lines) {
-        PersistentDataContainer data = meta.getPersistentDataContainer();
-        data.remove(COUNT);
-        if (lines.isEmpty()) {
-            data.remove(TEXT);
-        } else {
-            data.set(TEXT, PersistentDataType.STRING, String.join("\n", lines));
+    // Returns the item to use from here on.
+    static ItemStack remember(ItemStack item, List<String> lines) {
+        ItemMeta meta = item.getItemMeta();
+        meta.getPersistentDataContainer().remove(COUNT);
+        if (!mythicLib()) {
+            if (!lines.isEmpty()) {
+                meta.getPersistentDataContainer().set(COUNT, PersistentDataType.INTEGER, lines.size());
+            }
+            item.setItemMeta(meta);
+            return item;
         }
+        item.setItemMeta(meta);
+        NBTItem nbt = NBTItem.get(item);
+        if (lines.isEmpty()) {
+            nbt.removeTag(TEXT);
+        } else {
+            nbt.addTag(new ItemTag(TEXT, String.join("\n", lines)));
+        }
+        return nbt.toItem();
     }
 
     // Whether a gem went in or came out: the same MMOItem, with other sockets.
     static boolean gemsChanged(ItemStack before, ItemStack after) {
-        if (!Bukkit.getPluginManager().isPluginEnabled("MythicLib")) {
-            return false;
-        }
-        NBTItem old = NBTItem.get(before);
-        NBTItem now = NBTItem.get(after);
-        return !old.getString(SOCKETS).isEmpty()
-                && !old.getString(SOCKETS).equals(now.getString(SOCKETS))
-                && old.getString(TYPE).equals(now.getString(TYPE))
-                && old.getString(ID).equals(now.getString(ID));
+        String sockets = tag(before, SOCKETS);
+        return !sockets.isEmpty() && !sockets.equals(tag(after, SOCKETS))
+                && tag(before, TYPE).equals(tag(after, TYPE))
+                && tag(before, ID).equals(tag(after, ID));
     }
 
-    // Puts the old item's name and stone lines on the rebuilt one. A fresh item came straight
-    // from MMOItems and cannot have the lines yet; any other one only gets them when missing.
-    @SuppressWarnings("deprecation")
-    static void carryOver(ItemStack old, ItemStack rebuilt, boolean fresh) {
+    // Puts the old item's name and stone lines on the rebuilt one and returns it. An item that
+    // still has the text tag was not built again since, so it only gets the name.
+    static ItemStack carryOver(ItemStack old, ItemStack rebuilt) {
         ItemMeta from = old.getItemMeta();
         ItemMeta to = rebuilt.getItemMeta();
         if (from == null || to == null) {
-            return;
+            return rebuilt;
         }
         if (from.hasDisplayName()) {
             to.displayName(from.displayName());
         }
+        if (!tag(rebuilt, TEXT).isEmpty()) {
+            rebuilt.setItemMeta(to);
+            return rebuilt;
+        }
         List<String> lines = of(old);
-        boolean missing = fresh || !to.hasLore()
-                || Collections.indexOfSubList(plain(to.getLore()), plain(lines)) < 0;
-        if (!lines.isEmpty() && missing) {
+        if (!lines.isEmpty()) {
             List<Component> lore = to.hasLore() ? new ArrayList<>(to.lore()) : new ArrayList<>();
             for (String line : lines) {
                 // Upright like the original line, not in vanilla's italic lore default.
@@ -115,8 +124,8 @@ final class StoneLines {
             }
             to.lore(lore);
         }
-        remember(to, lines);
         rebuilt.setItemMeta(to);
+        return remember(rebuilt, lines);
     }
 
     // How many of the last lore lines a bare count stands for. Rebuilds used to keep the count and
@@ -140,13 +149,19 @@ final class StoneLines {
         return plain;
     }
 
+    private static boolean mythicLib() {
+        return Bukkit.getPluginManager().isPluginEnabled("MythicLib");
+    }
+
+    private static String tag(ItemStack item, String name) {
+        String value = mythicLib() ? NBTItem.get(item).getString(name) : null;
+        return value == null ? "" : value;
+    }
+
     private static List<String> builtLore(ItemStack item) {
         List<String> built = new ArrayList<>();
-        if (!Bukkit.getPluginManager().isPluginEnabled("MythicLib")) {
-            return built;
-        }
-        String json = NBTItem.get(item).getString(BUILT_LORE);
-        if (json == null || json.isEmpty()) {
+        String json = tag(item, BUILT_LORE);
+        if (json.isEmpty()) {
             return built;
         }
         try {

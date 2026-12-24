@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import com.google.gson.Gson;
+import io.lumine.mythic.lib.api.item.ItemTag;
 import io.lumine.mythic.lib.api.item.NBTItem;
 import java.util.ArrayList;
 import java.util.List;
@@ -39,6 +40,7 @@ class StoneLinesTest {
     List<Component> lore;
     Integer count;
     String text;
+    String built;
     final ItemStack item = mock(ItemStack.class);
     final ItemMeta meta = mock(ItemMeta.class);
   }
@@ -71,14 +73,14 @@ class StoneLinesTest {
     Look rebuilt = look(now, 2);
     rebuilt.name = Component.text("Longbow");
 
-    StoneLines.carryOver(old.item, rebuilt.item, true);
+    StoneLines.carryOver(old.item, rebuilt.item);
 
     assertEquals(old.name, rebuilt.name);
     assertEquals(with(now, "§cFor the king", "§x§f§f§8§8§0§0Second"), text(rebuilt));
     assertEquals(TextDecoration.State.FALSE, rebuilt.lore.getLast().decoration(TextDecoration.ITALIC));
     assertEquals(old.text, rebuilt.text);
     assertNull(rebuilt.count, "The text replaces the bare count");
-    verify(rebuilt.item).setItemMeta(rebuilt.meta);
+    verify(rebuilt.item, atLeastOnce()).setItemMeta(rebuilt.meta);
   }
 
   @Test
@@ -93,9 +95,8 @@ class StoneLinesTest {
     Look old = look(BUILT, 1);
     old.text = "§rGone";
     Look rebuilt = look(BUILT, 1);
-    rebuilt.text = old.text;
 
-    StoneLines.carryOver(old.item, rebuilt.item, true);
+    StoneLines.carryOver(old.item, rebuilt.item);
 
     assertEquals(BUILT, text(rebuilt));
     assertNull(rebuilt.text);
@@ -108,24 +109,28 @@ class StoneLinesTest {
     Look old = look(with(BUILT, "§cDurability: 90 / 100"), null);
     old.text = "§r§cDurability: 90 / 100";
     Look rebuilt = look(BUILT, null);
-    StoneLines.carryOver(old.item, rebuilt.item, true);
+    StoneLines.carryOver(old.item, rebuilt.item);
     assertEquals(4, rebuilt.lore.size());
     assertEquals(old.text, rebuilt.text);
   }
 
   @Test
-  void laterChangesOnlyRestoreMissingLines() {
-    Look start = look(with(BUILT, "Mine"), null);
-    start.text = "§rMine";
-    Look same = look(with(BUILT, "Mine"), null);
-    StoneLines.carryOver(start.item, same.item, false);
-    assertEquals(with(BUILT, "Mine"), text(same));
+  void anItemThatWasNotBuiltAgainKeepsItsOwnLines() {
+    Look start = look(with(BUILT, "Mine", "Two"), null);
+    start.text = "§rMine\n§rTwo";
+    Look changed = look(with(BUILT, "§7Tier II", "Two"), null);
+    changed.text = start.text;
+    assertSame(changed.item, StoneLines.carryOver(start.item, changed.item));
+    assertEquals(with(BUILT, "§7Tier II", "Two"), text(changed));
+    assertEquals(start.text, changed.text);
+  }
 
-    Look builtAgain = look(BUILT, null);
-    StoneLines.carryOver(start.item, builtAgain.item, false);
-    assertEquals(with(BUILT, "Mine"), text(builtAgain));
+  @Test
+  void anItemWithoutLoreStillGetsTheLines() {
+    Look old = look(with(BUILT, "Mine"), null);
+    old.text = "§rMine";
     Look bare = look(null, null);
-    StoneLines.carryOver(start.item, bare.item, false);
+    StoneLines.carryOver(old.item, bare.item);
     assertEquals(List.of("Mine"), text(bare));
   }
 
@@ -143,7 +148,7 @@ class StoneLinesTest {
   void clearedLoreDoesNotComeBack() {
     Look old = look(null, null);
     Look rebuilt = look(BUILT, null);
-    StoneLines.carryOver(old.item, rebuilt.item, true);
+    StoneLines.carryOver(old.item, rebuilt.item);
     assertEquals(BUILT, text(rebuilt));
     assertNull(rebuilt.text);
   }
@@ -170,7 +175,13 @@ class StoneLinesTest {
   @Test
   void withoutMythicLibTheCountIsUsed() {
     when(plugins.isPluginEnabled("MythicLib")).thenReturn(false);
-    assertEquals(List.of("a", "b"), counted(List.of("a", "b"), 2, null));
+    Look item = look(List.of("a", "b"), 2);
+    assertEquals(List.of("a", "b"), StoneLines.of(item.item));
+    assertSame(item.item, StoneLines.remember(item.item, List.of("a", "b", "c")));
+    assertEquals(3, item.count);
+    StoneLines.remember(item.item, List.of());
+    assertNull(item.count);
+    nbt.verifyNoInteractions();
   }
 
   @Test
@@ -178,17 +189,15 @@ class StoneLinesTest {
     ItemStack bare = mock(ItemStack.class);
     Look item = look(BUILT, 1);
     assertEquals(List.of(), StoneLines.of(bare));
-    StoneLines.carryOver(bare, item.item, true);
-    StoneLines.carryOver(item.item, bare, true);
+    StoneLines.carryOver(bare, item.item);
+    StoneLines.carryOver(item.item, bare);
     verify(item.item, never()).setItemMeta(any());
     verify(bare, never()).setItemMeta(any());
   }
 
   private List<String> counted(List<String> lore, Integer count, String built) {
     Look look = look(lore, count);
-    NBTItem tags = mock(NBTItem.class);
-    when(tags.getString("MMOITEMS_DYNAMIC_LORE")).thenReturn(built);
-    nbt.when(() -> NBTItem.get(look.item)).thenReturn(tags);
+    look.built = built;
     return StoneLines.of(look.item);
   }
 
@@ -235,11 +244,30 @@ class StoneLinesTest {
     when(data.getOrDefault(eq(StoneLines.COUNT), eq(PersistentDataType.INTEGER), any()))
         .thenAnswer(call -> look.count == null ? call.getArgument(2) : look.count);
     doAnswer(call -> look.count = null).when(data).remove(StoneLines.COUNT);
-    when(data.get(StoneLines.TEXT, PersistentDataType.STRING)).thenAnswer(call -> look.text);
-    doAnswer(call -> look.text = call.getArgument(2))
+    doAnswer(call -> look.count = call.getArgument(2))
         .when(data)
-        .set(eq(StoneLines.TEXT), eq(PersistentDataType.STRING), any());
-    doAnswer(call -> look.text = null).when(data).remove(StoneLines.TEXT);
+        .set(eq(StoneLines.COUNT), eq(PersistentDataType.INTEGER), any());
+    NBTItem tags = mock(NBTItem.class);
+    when(tags.getString(StoneLines.TEXT)).thenAnswer(call -> look.text);
+    when(tags.getString("MMOITEMS_DYNAMIC_LORE")).thenAnswer(call -> look.built);
+    doAnswer(
+            call -> {
+              ItemTag tag = ((ItemTag[]) call.getRawArguments()[0])[0];
+              assertEquals(StoneLines.TEXT, tag.getPath());
+              look.text = (String) tag.getValue();
+              return tags;
+            })
+        .when(tags)
+        .addTag(any(ItemTag.class));
+    doAnswer(
+            call -> {
+              look.text = null;
+              return tags;
+            })
+        .when(tags)
+        .removeTag(StoneLines.TEXT);
+    when(tags.toItem()).thenReturn(look.item);
+    nbt.when(() -> NBTItem.get(look.item)).thenReturn(tags);
     return look;
   }
 }

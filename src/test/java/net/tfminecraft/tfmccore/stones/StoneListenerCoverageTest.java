@@ -67,7 +67,6 @@ class StoneListenerCoverageTest {
     String name;
     List<String> lore;
     Integer stoneLines;
-    String stoneText;
     ItemMeta meta;
 
     StackData(String identity, Kind kind, int amount, String name, List<String> lore) {
@@ -364,7 +363,7 @@ class StoneListenerCoverageTest {
     callbacks.getFirst().run();
     assertEquals(List.of("§r§aBright"), stacks.get(target).lore);
     assertSame(target, inventoryContents[slot]);
-    verify(target).setItemMeta(stacks.get(target).meta);
+    verify(target, atLeastOnce()).setItemMeta(stacks.get(target).meta);
     verify(inventory).setItem(slot, target);
     verify(player).sendMessage("lore applied");
     verify(timeouts.getFirst().task()).cancel();
@@ -481,7 +480,7 @@ class StoneListenerCoverageTest {
     callbacks.getFirst().run();
     assertEquals(5, stacks.get(target).lore.size());
     assertEquals("§rFireforged", stacks.get(target).lore.getLast());
-    assertEquals("§rFireforged", stacks.get(target).stoneText);
+    assertEquals(1, stacks.get(target).stoneLines);
     verify(player).sendMessage("lore applied");
     assertTrue(refunds.isEmpty());
   }
@@ -494,8 +493,7 @@ class StoneListenerCoverageTest {
     chat("two");
     callbacks.getFirst().run();
     assertEquals(List.of("§rone", "§rtwo"), stacks.get(target).lore);
-    assertEquals("one\n§rtwo", stacks.get(target).stoneText);
-    assertNull(stacks.get(target).stoneLines);
+    assertEquals(2, stacks.get(target).stoneLines);
     assertTrue(refunds.isEmpty());
   }
 
@@ -507,12 +505,14 @@ class StoneListenerCoverageTest {
     InventoryClickEvent event = click(7);
     try (MockedStatic<StoneLines> lines = mockStatic(StoneLines.class)) {
       lines.when(() -> StoneLines.gemsChanged(any(), eq(rebuilt))).thenReturn(true);
+      ItemStack carried = mock(ItemStack.class);
+      lines.when(() -> StoneLines.carryOver(argThat(old -> old != rebuilt), eq(rebuilt)))
+          .thenReturn(carried);
       listener.beforeGemClick(event);
       inventoryContents[7] = rebuilt;
       event.setCancelled(true);
       listener.afterGemClick(event);
-      lines.verify(() -> StoneLines.carryOver(argThat(old -> old != rebuilt), eq(rebuilt), eq(true)));
-      verify(event).setCurrentItem(rebuilt);
+      verify(event).setCurrentItem(carried);
       listener.afterGemClick(event);
       verify(event, times(1)).setCurrentItem(any());
     }
@@ -547,7 +547,7 @@ class StoneListenerCoverageTest {
         listener.afterGemClick(event);
         verify(event, never()).setCurrentItem(any());
       }
-      lines.verify(() -> StoneLines.carryOver(any(), any(), anyBoolean()), never());
+      lines.verify(() -> StoneLines.carryOver(any(), any()), never());
     }
   }
 
@@ -558,11 +558,14 @@ class StoneListenerCoverageTest {
     ItemStack changed = target("sword", 1, null);
     MMOItemRebuildEvent event = new MMOItemRebuildEvent(player, old, start, RebuildReason.GEM_UNSOCKET);
     try (MockedStatic<StoneLines> lines = mockStatic(StoneLines.class)) {
+      ItemStack carried = mock(ItemStack.class);
+      when(carried.clone()).thenReturn(carried);
+      lines.when(() -> StoneLines.carryOver(argThat(from -> from != old), eq(changed))).thenReturn(carried);
       listener.beforeRebuildChanges(event);
       event.setNewItem(changed);
       listener.afterRebuildChanges(event);
-      lines.verify(() -> StoneLines.carryOver(argThat(from -> from != old), eq(changed), eq(false)));
-      assertSame(changed, event.getNewItem());
+      lines.verify(() -> StoneLines.carryOver(any(), eq(changed)));
+      assertSame(carried, event.getNewItem());
       listener.beforeRebuildChanges(event);
       event.setNewItem(null);
       listener.afterRebuildChanges(event);
@@ -581,7 +584,7 @@ class StoneListenerCoverageTest {
       begin(Kind.LORE, 1, 7, target);
       chat("line " + line);
       callbacks.getFirst().run();
-      assertEquals(line, stacks.get(target).stoneText.split("\n").length);
+      assertEquals(line, stacks.get(target).stoneLines);
     }
     timeouts.clear();
     callbacks.clear();
@@ -939,13 +942,11 @@ class StoneListenerCoverageTest {
     when(item.setItemMeta(meta)).thenReturn(true);
     PersistentDataContainer container = mock(PersistentDataContainer.class);
     when(meta.getPersistentDataContainer()).thenReturn(container);
-    when(container.get(StoneLines.TEXT, PersistentDataType.STRING)).thenAnswer(call -> data.stoneText);
     when(container.getOrDefault(eq(StoneLines.COUNT), eq(PersistentDataType.INTEGER), any()))
         .thenAnswer(call -> data.stoneLines == null ? call.getArgument(2) : data.stoneLines);
-    doAnswer(call -> data.stoneText = call.getArgument(2))
+    doAnswer(call -> data.stoneLines = call.getArgument(2))
         .when(container)
-        .set(eq(StoneLines.TEXT), eq(PersistentDataType.STRING), any());
-    doAnswer(call -> data.stoneText = null).when(container).remove(StoneLines.TEXT);
+        .set(eq(StoneLines.COUNT), eq(PersistentDataType.INTEGER), any());
     doAnswer(call -> data.stoneLines = null).when(container).remove(StoneLines.COUNT);
     when(meta.hasLore()).thenAnswer(call -> data.lore != null && !data.lore.isEmpty());
     when(meta.getLore()).thenAnswer(call -> data.lore == null ? null : new ArrayList<>(data.lore));
