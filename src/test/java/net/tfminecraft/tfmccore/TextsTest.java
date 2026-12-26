@@ -125,7 +125,9 @@ class TextsTest {
       assertEquals(bar, message.type() == MessageType.DENIED, key);
       // None of these texts ever had a sound.
       if (message.type() == MessageType.ERROR) assertEquals("none", yaml.getString(key + ".sound"), key);
-      boolean staff = key.startsWith("staff.") || key.startsWith("tutorial.") || key.equals("pack.oversized");
+      boolean countdown = key.equals("tutorial.reset-in") || key.equals("tutorial.reset-cancelled");
+      assertEquals(countdown, message.type() == MessageType.BROADCAST, key);
+      boolean staff = key.startsWith("staff.") || key.startsWith("tutorial.") && !countdown || key.equals("pack.oversized");
       assertEquals(staff, message.type() == MessageType.STAFF, key);
       assertFalse(message.plain().contains("TFMCCore"), key);
     }
