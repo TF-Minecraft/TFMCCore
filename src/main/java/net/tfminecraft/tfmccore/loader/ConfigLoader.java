@@ -13,6 +13,12 @@ import org.bukkit.configuration.file.YamlConfiguration;
 import net.tfminecraft.tfmccore.cache.Cache;
 
 public class ConfigLoader {
+    private final WeatherCycles weather = new WeatherCycles();
+
+    public WeatherCycles weather() {
+        return weather;
+    }
+
     public boolean loadConfig(File configFile) {
 		FileConfiguration config = new YamlConfiguration();
         try {
@@ -61,6 +67,12 @@ public class ConfigLoader {
                     Bukkit.getLogger().info("[TFMCCore] could not convert "+s+" to a material");
                 }
             }
+        }
+        try {
+            weather.configure(config);
+        } catch (IllegalArgumentException e) {
+            java.util.logging.Logger.getLogger("TFMCCore").warning(e.getMessage());
+            return false;
         }
         return true;
 	}

@@ -110,6 +110,7 @@ public class TFMCCore extends JavaPlugin{
         initStones();
         initStats();
         registerListeners();
+        getServer().getPluginManager().registerEvents(configLoader.weather(), this);
         if (getServer().getPluginManager().isPluginEnabled("ItemsAdder")) {
             int maxTextureSize = org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(
                     new File(getDataFolder(), "config.yml")).getInt("resource-pack.max-texture-size", 16384);

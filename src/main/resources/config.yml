@@ -100,3 +100,19 @@ blocked-crafts:
   - SUSPICIOUS_STEW
   - SUGAR
   - TURTLE_HELMET
+
+# Independent natural weather timers in minutes [minimum, maximum].
+# Rain includes snow in cold biomes. Thunder is visible during precipitation.
+# Delay is the dry or thunder-free interval. Changes apply at the next natural
+# transition. Commands, sleep, and worlds outside this list keep their own timers.
+weather:
+  enabled: true
+  worlds: [TFMC_Map]
+  rain:
+    enabled: true
+    delay: [60, 180]
+    duration: [10, 20]
+  thunder:
+    enabled: true
+    delay: [120, 240]
+    duration: [3, 13]
