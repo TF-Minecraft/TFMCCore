@@ -56,7 +56,7 @@ class StationKeeperTest {
   private StationKeeper keeper;
 
   private static Station station(String id, String name, Box borders) {
-    return new Station(id, name, "", List.of(), borders, List.of(), Map.of("Cooking", "0.7.13"));
+    return new Station(id, name, "", List.of(), borders, List.of(), Map.of("Cooking", "0.7.13"), Set.of(), List.of(), "", "");
   }
 
   private final Set<UUID> building = new java.util.HashSet<>();

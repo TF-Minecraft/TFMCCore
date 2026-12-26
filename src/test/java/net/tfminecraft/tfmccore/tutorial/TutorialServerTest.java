@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.logging.Handler;
 import java.util.logging.LogRecord;
 import java.util.logging.Logger;
@@ -36,6 +37,11 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.command.ConsoleCommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.InventoryView;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.PlayerInventory;
+import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.PluginManager;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -245,12 +251,15 @@ class TutorialServerTest {
     when(plugin.getLifecycleManager()).thenReturn(lifecycle);
     PluginManager manager = mock(PluginManager.class);
     when(server.getPluginManager()).thenReturn(manager);
-    TutorialServer on = on();
+    tutorial.write(CONFIG, "enabled: true\ndaily-reset: true\nwall-map: {frames: 0 0 0 1 1 0, corner: [0, 0]}\n");
+    TutorialServer on = load();
     try (var providers = mockStatic(type)) {
       providers.when(() -> method.invoke(null)).thenReturn(provider);
       on.enable();
     }
     verify(manager).registerEvents(on, plugin);
+    verify(manager).registerEvents(any(Kits.class), eq(plugin));
+    verify(manager).registerEvents(any(WallMap.class), eq(plugin));
     ArgumentCaptor<LifecycleEventHandler> handler = ArgumentCaptor.forClass(LifecycleEventHandler.class);
     verify(lifecycle).registerEventHandler(any(LifecycleEventType.Prioritizable.class), handler.capture());
     ReloadableRegistrarEvent<Commands> event = mock(ReloadableRegistrarEvent.class);
@@ -336,7 +345,7 @@ class TutorialServerTest {
   @Test
   void eachCommandNeedsItsPermission() throws Exception {
     TutorialServer on = on();
-    assertEquals(List.of("Usage: /tutorial status, fix, edit, save, undo or reset."), says(on, "tutorial"));
+    assertEquals("Usage: /tutorial status, fix, edit, save, undo or reset.", says(on, "tutorial").getLast());
     for (String only : List.of(TutorialCommand.EDIT, TutorialCommand.FIX, TutorialCommand.SAVE, TutorialCommand.STATUS)) {
       permissions.clear();
       permissions.add(only);
@@ -351,11 +360,50 @@ class TutorialServerTest {
       }
     }
     permissions.clear();
-    assertThrows(CommandSyntaxException.class, () -> run(on, player, "tutorial"));
+    assertEquals(List.of("What do you want to learn?", "[Hand back what was lent to you]  [Empty my bags]"), says(on, "tutorial"));
     ConsoleCommandSender console = mock(ConsoleCommandSender.class);
     when(console.hasPermission(anyString())).thenReturn(true);
     assertThrows(CommandSyntaxException.class, () -> run(on, console, "tutorial edit"));
     assertThrows(CommandSyntaxException.class, () -> run(on, console, "tutorial fix here"));
+    for (String own : List.of("go forge", "return", "empty")) assertThrows(CommandSyntaxException.class, () -> run(on, console, "tutorial " + own));
+  }
+
+  // ---- visitors ----
+
+  @Test
+  void aVisitorGoesToAStationAndLeavesWithEmptyBags() throws Exception {
+    TutorialServer on = withStation(new ArrayList<>());
+    permissions.clear();
+    assertEquals(List.of("What do you want to learn?", "■  Harbour: Forge, Farm", "■  : Pier",
+        "[Hand back what was lent to you]  [Empty my bags]"), says(on, "tutorial"));
+    when(player.teleportAsync(any(Location.class))).thenReturn(CompletableFuture.completedFuture(true), CompletableFuture.completedFuture(false));
+    assertEquals(List.of("This is Forge.", "Read more with /guide smithing."), says(on, "tutorial go forge"));
+    ArgumentCaptor<Location> place = ArgumentCaptor.forClass(Location.class);
+    verify(player).teleportAsync(place.capture());
+    assertEquals(new Location(server.getWorld(MapData.WORLD), 11, 1, 11, 90, 5), place.getValue());
+    assertEquals(List.of("There is no way there right now."), says(on, "tutorial go forge"));
+    when(player.teleportAsync(any(Location.class))).thenReturn(CompletableFuture.completedFuture(true));
+    assertEquals(List.of("This is Farm."), says(on, "tutorial go farm"));
+    when(server.getWorld(MapData.WORLD)).thenReturn(null);
+    assertEquals(List.of("There is no way there right now."), says(on, "tutorial go forge"));
+
+    PlayerInventory inventory = mock(PlayerInventory.class);
+    when(player.getInventory()).thenReturn(inventory);
+    InventoryView view = mock(InventoryView.class);
+    when(player.getOpenInventory()).thenReturn(view);
+    Inventory chest = mock(Inventory.class);
+    when(view.getTopInventory()).thenReturn(chest);
+    assertEquals(List.of("Nothing you carry was lent to you."), says(on, "tutorial return"));
+    ItemStack lent = mock(ItemStack.class);
+    PersistentDataContainer data = mock(PersistentDataContainer.class);
+    when(lent.getPersistentDataContainer()).thenReturn(data);
+    when(data.get(any(), any())).thenReturn("forge/0");
+    when(player.getItemOnCursor()).thenReturn(lent);
+    assertEquals(List.of("What was lent to you is back with the lantern."), says(on, "tutorial return"));
+    assertEquals(List.of("Everything you carry and wear will be gone for good. [Empty my bags]"), says(on, "tutorial empty"));
+    verify(inventory, never()).clear();
+    assertEquals(List.of("Your bags are empty."), says(on, "tutorial empty confirm"));
+    verify(inventory).clear();
   }
 
   // ---- stations ----
@@ -376,7 +424,10 @@ class TutorialServerTest {
     });
     when(player.getLocation()).thenReturn(new Location(city.world, 11, 1, 11), new Location(city.world, 90, 1, 90));
     tutorial.write(CONFIG, "enabled: true\ndaily-reset: true\nlobby: hub\nstations:\n  forge:\n    name: Forge\n"
-        + "    place: [11, 1, 11, 0, 0]\n    borders: 10 0 10 20 5 12\n");
+        + "    area: Harbour\n    guide: smithing\n    place: [11, 1, 11, 90, 5]\n    borders: 10 0 10 20 5 12\n"
+        + "  farm: {name: Farm, area: Harbour, place: [90, 1, 11, 0, 0], borders: 200 0 200 201 5 201}\n"
+        + "  pier: {name: Pier, place: [90, 1, 11, 0, 0], borders: 200 0 200 201 5 201}\n"
+        + "wall-map: {frames: 0 0 0 1 1 0, corner: [0, 0]}\n");
     return load();
   }
 
@@ -402,7 +453,7 @@ class TutorialServerTest {
     run(on, player, "tutorial fix here");
     assertEquals(List.of("Forge: 1 places put back, 0 wait for the restart.", "The repair is done."), answers(later, 2));
     assertEquals(List.of("You are not in a station."), says(on, "tutorial fix here"));
-    assertEquals(List.of("There is no station called farm."), says(on, "tutorial fix farm"));
+    assertEquals(List.of("There is no station called mine."), says(on, "tutorial fix mine"));
     run(on, player, "tutorial save FORGE");
     assertEquals(List.of("Forge is part of the clean copy now, 0 places changed. /tutorial undo takes it back at the next restart."),
         answers(later, 1));
@@ -411,7 +462,7 @@ class TutorialServerTest {
     dispatcher.getRoot().addChild(new TutorialCommand(on).build());
     CommandSourceStack source = mock(CommandSourceStack.class);
     when(source.getSender()).thenReturn(player);
-    assertEquals(List.of("all", "forge", "here"), dispatcher.getCompletionSuggestions(dispatcher.parse("tutorial fix ", source)).get()
+    assertEquals(List.of("all", "farm", "forge", "here", "pier"), dispatcher.getCompletionSuggestions(dispatcher.parse("tutorial fix ", source)).get()
         .getList().stream().map(Suggestion::getText).toList());
   }
 

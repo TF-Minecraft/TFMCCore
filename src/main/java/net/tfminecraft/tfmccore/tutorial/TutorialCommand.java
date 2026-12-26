@@ -18,7 +18,7 @@ import io.papermc.paper.command.brigadier.Commands;
 import net.tfminecraft.tfmccore.Texts;
 
 /**
- * /tutorial. Helpers see the status and put stations back. Everything that changes the clean copy or restarts the server
+ * /tutorial. Everybody gets the list of stations. Helpers see the status and put stations back. Everything that changes the clean copy or restarts the server
  * needs {@link #SAVE}: helpers have every permission on Tutorial except that one.
  */
 final class TutorialCommand {
@@ -35,21 +35,31 @@ final class TutorialCommand {
     }
 
     LiteralCommandNode<CommandSourceStack> build() {
+        List<Station> repaired = tutorial.stations().all();
         return Commands.literal("tutorial")
-                .requires(source -> may(source, EDIT) || may(source, FIX) || may(source, SAVE) || may(source, STATUS))
-                .executes(does(sender -> Texts.send(sender, "tutorial.usage")))
+                .executes(context -> {
+                    CommandSender sender = context.getSource().getSender();
+                    tutorial.menu().show(sender);
+                    if (List.of(EDIT, FIX, SAVE, STATUS).stream().anyMatch(sender::hasPermission)) Texts.send(sender, "tutorial.usage");
+                    return Command.SINGLE_SUCCESS;
+                })
+                .then(forPlayers("go").then(station(tutorial.menu().all()).executes(withStation(tutorial.menu().all(),
+                        (sender, one) -> tutorial.menu().go((Player) sender, one)))))
+                .then(forPlayers("return").executes(does(sender -> tutorial.menu().giveBack((Player) sender))))
+                .then(forPlayers("empty").executes(does(sender -> tutorial.menu().empty((Player) sender, false)))
+                        .then(Commands.literal("confirm").executes(does(sender -> tutorial.menu().empty((Player) sender, true)))))
                 .then(literal("status", STATUS).executes(does(tutorial::status)))
                 .then(literal("edit", EDIT).requires(source -> source.getSender() instanceof Player && may(source, EDIT))
                         .executes(does(sender -> tutorial.edit((Player) sender))))
                 .then(literal("save", SAVE)
                         .then(Commands.literal("all").executes(does(sender -> tutorial.save(sender, false)))
                                 .then(Commands.literal("confirm").executes(does(sender -> tutorial.save(sender, true)))))
-                        .then(station().executes(ready(withStation(tutorial::saveStation)))))
+                        .then(station(repaired).executes(ready(withStation(repaired, tutorial::saveStation)))))
                 .then(literal("fix", FIX)
                         .then(Commands.literal("here").requires(source -> source.getSender() instanceof Player)
                                 .executes(ready(does(sender -> tutorial.fixHere((Player) sender)))))
-                        .then(Commands.literal("all").executes(ready(does(sender -> tutorial.stations().fix(sender, tutorial.stations().all())))))
-                        .then(station().executes(ready(withStation((sender, one) -> tutorial.stations().fix(sender, List.of(one)))))))
+                        .then(Commands.literal("all").executes(ready(does(sender -> tutorial.stations().fix(sender, repaired)))))
+                        .then(station(repaired).executes(ready(withStation(repaired, (sender, one) -> tutorial.stations().fix(sender, List.of(one)))))))
                 .then(literal("reset", SAVE).executes(ready(does(tutorial::reset)))
                         .then(Commands.literal("cancel").executes(does(tutorial::cancelReset))))
                 .then(literal("undo", SAVE).executes(does(tutorial::undo)))
@@ -60,19 +70,23 @@ final class TutorialCommand {
         return Commands.literal(name).requires(source -> may(source, permission));
     }
 
-    private RequiredArgumentBuilder<CommandSourceStack, String> station() {
+    private static LiteralArgumentBuilder<CommandSourceStack> forPlayers(String name) {
+        return Commands.literal(name).requires(source -> source.getSender() instanceof Player);
+    }
+
+    private static RequiredArgumentBuilder<CommandSourceStack, String> station(List<Station> stations) {
         return Commands.argument("station", StringArgumentType.word()).suggests((context, builder) -> {
-            tutorial.stations().all().stream().map(Station::id).filter(id -> id.startsWith(builder.getRemainingLowerCase()))
+            stations.stream().map(Station::id).filter(id -> id.startsWith(builder.getRemainingLowerCase()))
                     .forEach(builder::suggest);
             return builder.buildFuture();
         });
     }
 
-    private Command<CommandSourceStack> withStation(BiConsumer<CommandSender, Station> action) {
+    private static Command<CommandSourceStack> withStation(List<Station> stations, BiConsumer<CommandSender, Station> action) {
         return context -> {
             CommandSender sender = context.getSource().getSender();
             String id = StringArgumentType.getString(context, "station");
-            tutorial.stations().all().stream().filter(station -> station.id().equalsIgnoreCase(id)).findFirst().ifPresentOrElse(
+            stations.stream().filter(station -> station.id().equalsIgnoreCase(id)).findFirst().ifPresentOrElse(
                     station -> action.accept(sender, station), () -> Texts.send(sender, "tutorial.unknown-station", "station", id));
             return Command.SINGLE_SUCCESS;
         };
