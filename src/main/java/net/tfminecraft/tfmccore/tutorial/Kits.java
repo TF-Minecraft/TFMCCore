@@ -156,19 +156,34 @@ final class Kits implements Listener {
         String lent = lent(item);
         if (lent != null) return which.test(lent) ? null : item;
         if (item == null || !item.hasItemMeta()) return item;
-        if (item.getItemMeta() instanceof BundleMeta bundle) {
+        // By the name first: this runs for every slot, and reading the data of an item is slow
+        String type = item.getType().name();
+        if (type.endsWith("BUNDLE") && item.getItemMeta() instanceof BundleMeta bundle) {
             List<ItemStack> inside = new ArrayList<>(bundle.getItems());
-            if (!inside.removeIf(one -> strip(one, which) != one)) return item;
+            if (!strip(inside, which)) return item;
             bundle.setItems(inside);
             return with(item, bundle);
         }
-        if (item.getType().name().endsWith("SHULKER_BOX")
+        if (type.endsWith("SHULKER_BOX")
                 && item.getItemMeta() instanceof BlockStateMeta box && box.getBlockState() instanceof Container container) {
             if (!strip(container.getInventory(), which)) return item;
             box.setBlockState(container);
             return with(item, box);
         }
         return item;
+    }
+
+    private static boolean strip(List<ItemStack> items, Predicate<String> which) {
+        boolean found = false;
+        for (int i = items.size() - 1; i >= 0; i--) {
+            ItemStack item = items.get(i);
+            ItemStack kept = strip(item, which);
+            if (kept == item) continue;
+            if (kept == null) items.remove(i);
+            else items.set(i, kept);
+            found = true;
+        }
+        return found;
     }
 
     private static ItemStack with(ItemStack item, ItemMeta meta) {
@@ -186,6 +201,6 @@ final class Kits implements Listener {
 
     @EventHandler(priority = EventPriority.LOWEST)
     public void onDeath(PlayerDeathEvent event) {
-        event.getDrops().removeIf(item -> lent(item) != null);
+        strip(event.getDrops(), lent -> true);
     }
 }

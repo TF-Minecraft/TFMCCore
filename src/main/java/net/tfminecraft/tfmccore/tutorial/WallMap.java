@@ -149,7 +149,8 @@ final class WallMap implements Listener {
                 if (whole.contains(name) && taken.stream().noneMatch(name::intersects)) return name;
             }
         }
-        return new Rectangle(at.x + MARKER + 3, at.y - height / 2, width, height);
+        return new Rectangle(Math.max(whole.x, Math.min(at.x + MARKER + 3, whole.x + whole.width - width)),
+                Math.max(whole.y, Math.min(at.y - height / 2, whole.y + whole.height - height)), width, height);
     }
 
     private void sign(Graphics2D pen, Rectangle box, String name, Color colour) {

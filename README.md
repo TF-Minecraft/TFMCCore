@@ -99,7 +99,8 @@ from CoreProtect, when it is installed.
 ### Kits and the wall map
 
 A click on a station's lantern gives what is missing of its kit. Each kit command runs from the console while the player's own
-inventory is put aside for that moment, so the items of any plugin can be lent. Commands that give no item, such as profession
+inventory is put aside for that moment, so the items of any plugin can be lent. A command must hand its items over at once: what comes a tick later is not
+lent. Commands that give no item, such as profession
 points, run at every click. Lent items carry a hidden tag (`tfmccore:tutorial_kit`) and disappear from whoever carries them
 outside their station, also in bundles and shulker boxes, when they take another kit, log out or change the server, and from
 what a player drops at death. Inside the station they can be stored, dropped, sold and used. What is crafted from them is not

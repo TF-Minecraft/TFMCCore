@@ -65,6 +65,8 @@ class WallMapTest {
     Station[] crowd = new Station[120];
     for (int i = 0; i < crowd.length; i++) crowd[i] = station("s" + i, "Station " + i, "Town", 100, 100);
     assertNotNull(wall(crowd).at(112, 100));
+    for (int i = 0; i < crowd.length; i++) crowd[i] = station("s" + i, "Station " + i, "Town", 254, 254); // in the corner
+    assertNotNull(wall(crowd).at(250, 248));
   }
 
   private ItemFrame frame(int x, int y, MapView view) {
