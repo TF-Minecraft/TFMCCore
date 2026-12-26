@@ -585,6 +585,70 @@ class DailyResetTest {
     assertThrows(RuntimeException.class, () -> CleanCopies.hashes(List.of("missing"), directory::resolve));
   }
 
+  // ---- the places that joined the list after the first clean copies ----
+
+  private static final String TRACK = "plugins/VehicleFramework/data/tracks/one.json";
+  private static final String DOCKS = "plugins/VehicleFramework/docks.yml";
+  private static final String PROJECT = "plugins/AdvancedCrafting/data/stations/one.json";
+
+  private void withFirstList() throws IOException {
+    edit(json -> {
+      var folders = json.getAsJsonArray("folders");
+      int all = folders.size();
+      for (String later : List.of("plugins/AdvancedCrafting/data/stations", "plugins/VehicleFramework/data/tracks"))
+        folders.remove(new com.google.gson.JsonPrimitive(later));
+      assertEquals(all - 2, folders.size());
+    });
+  }
+
+  private void buildInTheLaterPlaces(String text) throws IOException {
+    for (String file : List.of(TRACK, DOCKS, PROJECT)) tutorial.write(file, text);
+  }
+
+  @Test
+  void aCopyWithTheFirstListHasNothingInTheLaterPlaces() throws IOException {
+    withFirstList();
+    for (int day = 0; day < 2; day++) {
+      buildInTheLaterPlaces("a visitor's");
+      DailyReset.Report report = run();
+      assertNull(report.problem());
+      assertEquals(1, report.version());
+      assertEquals(0, report.replaced());
+      assertEquals(3, report.removed());
+      assertEquals(clean, tutorial.files());
+      assertEquals("a visitor's", Files.readString(days().getLast().resolve("old").resolve(TRACK)));
+      tutorial.now = tutorial.now.plusSeconds(86400);
+    }
+  }
+
+  @Test
+  void aNewCopyKeepsTheLaterPlacesAndUndoGoesBackToTheFirstList() throws IOException {
+    withFirstList();
+    buildInTheLaterPlaces("staff's");
+    tutorial.saved();
+    assertEquals(2, tutorial.reset().copies.current());
+    Map<String, String> built = tutorial.files();
+    buildInTheLaterPlaces("a visitor's");
+    tutorial.write("plugins/VehicleFramework/data/tracks/two.json", "a visitor's");
+    assertNull(run().problem());
+    assertEquals(built, tutorial.files());
+
+    tutorial.now = tutorial.now.plusSeconds(60);
+    CleanCopies copies = tutorial.reset().copies;
+    copies.request(new CleanCopies.Request("undo", 2, "Builder", "2026-12-28T11:00:00"));
+    DailyReset.Report report = run();
+    assertNull(report.problem());
+    assertEquals(1, report.version());
+    assertEquals(clean, tutorial.files());
+  }
+
+  @Test
+  void halfOfTheLaterListIsNoList() throws IOException {
+    edit(json -> json.getAsJsonArray("folders").remove(new com.google.gson.JsonPrimitive("plugins/VehicleFramework/data/tracks")));
+    buildInTheLaterPlaces("a visitor's");
+    refuses("does not hold the whole map");
+  }
+
   @Test
   void onlyTheMapAndItsDataAreAllowed() {
     for (String file : List.of("TFMC_S2/region/../level.dat", "/etc/passwd", "TFMC_S2//region/x", "TFMC_S2/region/",

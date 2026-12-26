@@ -29,7 +29,8 @@ final class MapData {
     /** The distant view. It is never part of a clean copy: the server fills it again. */
     static final String DISTANT_VIEW = WORLD + "/vss-lod";
 
-    static final Set<String> FOLDERS = union(
+    /** The folders the first clean copies name. */
+    private static final Set<String> FIRST_FOLDERS = union(
             in(WORLD, "region", "entities", "poi", "customcrops", "bookshelf", "itemsadder", "vss-lod"),
             in("plugins", "Archaeo/sites", "BarterShops/Data", "BarterShops/trades", "Dowsing/Nodes",
                     "Games/Data/tables", "Games/Data/wager-intents", "GemInfusion/data/goldsmith-stations",
@@ -38,6 +39,10 @@ final class MapData {
                     "Woodworking/data/stations"),
             in("plugins/SimpleFactions", "BattleStats", "Battles", "Data", "Notices", "WarHistory", "Warbands", "Wars",
                     "day-preparation", "deaths", "economy", "external-income", "settlements", "vehicle-payments"));
+
+    /** Today's list. In the folders that joined later, a clean copy with the first list has nothing. */
+    static final Set<String> FOLDERS = union(FIRST_FOLDERS,
+            in("plugins", "AdvancedCrafting/data/stations", "VehicleFramework/data/tracks"));
 
     static final Set<String> DATABASES = in("plugins", "BreweryX/brewery-data.db", "Cooking/Data/crops.db",
             "Cooking/Data/husbandry.db", "DenarEconomy/ledger.db", "Images/images.db", "VehicleFramework/data/vehicles.db");
@@ -48,6 +53,9 @@ final class MapData {
             in("plugins/SimpleFactions", "Cache/coalitions.json", "Cache/data.json", "Cache/inactivity.json",
                     "Cache/vehicle_fees.json", "Cache/vehicle_maintenance.json", "Cache/vehicles_registry.json",
                     "identity/vehicle-payers.json"));
+
+    /** Files a clean copy may lack: then there is none after a reset either. */
+    static final Set<String> OPTIONAL_FILES = in("plugins", "VehicleFramework/docks.yml");
 
     /** Files that must be gone: an old write-ahead log would be replayed into the clean database. */
     static final Set<String> ABSENT = union(
@@ -67,18 +75,24 @@ final class MapData {
         return Stream.of(parts).flatMap(Collection::stream).collect(Collectors.toUnmodifiableSet());
     }
 
+    /** Whether a clean copy that names these folders covers the whole map. */
+    static boolean whole(Set<String> folders) {
+        return FOLDERS.equals(folders) || FIRST_FOLDERS.equals(folders);
+    }
+
     /** Whether a clean copy may hold this file. Anything odd in the path is refused. */
     static boolean allowed(String file) {
         for (String part : file.split("/", -1)) {
             if (part.isEmpty() || part.equals(".") || part.equals("..") || part.contains("\\")) return false;
         }
-        return FILES.contains(file) || FOLDERS.stream().anyMatch(folder -> file.startsWith(folder + "/"));
+        return FILES.contains(file) || OPTIONAL_FILES.contains(file)
+                || FOLDERS.stream().anyMatch(folder -> file.startsWith(folder + "/"));
     }
 
     /** The live files the reset is about, with their sizes. A link anywhere refuses: it could lead out of the server. */
     static SortedMap<String, Long> live(Path server) throws IOException {
         SortedMap<String, Long> found = new TreeMap<>();
-        for (String name : new TreeSet<>(union(FOLDERS, FILES, ABSENT))) {
+        for (String name : new TreeSet<>(union(FOLDERS, FILES, OPTIONAL_FILES, ABSENT))) {
             Path path = noLinks(server, name);
             if (!Files.exists(path)) continue;
             if (Files.isDirectory(path) != FOLDERS.contains(name)) throw new Refused(path + " is not what it should be");
