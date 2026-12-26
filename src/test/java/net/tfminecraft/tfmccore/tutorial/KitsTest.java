@@ -320,9 +320,25 @@ class KitsTest {
     assertEquals(List.of("1 STONE"), carries());
 
     PlayerDeathEvent death = mock(PlayerDeathEvent.class);
-    List<ItemStack> drops = new ArrayList<>(List.of(slots[1], item(Material.IRON_INGOT, 1, "forge/0")));
+    ItemStack own = item(Material.DIAMOND, 1, null);
+    BundleMeta inner = bundle(own, item(Material.IRON_INGOT, 1, "forge/0"));
+    ItemStack innerBundle = holding(Material.BUNDLE, inner);
+    ItemStack cleanInner = innerBundle.clone();
+    BundleMeta outer = bundle(innerBundle);
+    ItemStack outerBundle = holding(Material.RED_BUNDLE, outer);
+    List<ItemStack> drops = new ArrayList<>(List.of(slots[1], item(Material.IRON_INGOT, 1, "forge/0"), outerBundle));
     when(death.getDrops()).thenReturn(drops);
     kits.onDeath(death);
-    assertEquals(List.of(slots[1]), drops);
+    assertEquals(List.of(slots[1], outerBundle.clone()), drops);
+    verify(inner).setItems(List.of(own)); // the diamond stays, also in a bundle in a bundle
+    verify(outer).setItems(List.of(cleanInner));
+    kits.onDeath(death);
+    assertEquals(2, drops.size());
+  }
+
+  private static BundleMeta bundle(ItemStack... inside) {
+    BundleMeta meta = mock(BundleMeta.class);
+    when(meta.getItems()).thenReturn(List.of(inside));
+    return meta;
   }
 }
