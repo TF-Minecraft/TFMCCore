@@ -35,7 +35,7 @@ class StationRepairTest {
   private int ticks;
 
   private static Station station(List<Box> leave) {
-    return new Station("forging", "Forging", "Harbour", List.of(), FakeCity.BOX, leave, Map.of());
+    return new Station("forging", "Forging", "Harbour", List.of(), FakeCity.BOX, leave, Map.of(), Set.of(), List.of(), "", "");
   }
 
   @BeforeEach
@@ -207,10 +207,10 @@ class StationRepairTest {
     CompletableFuture<StationRepair.Damage> failed = repair.look(station);
     assertEquals("full", TutorialServer.reason(assertThrows(CompletionException.class, failed::join)));
     verify(city.chunks[0]).removePluginChunkTicket(plugin);
-    Station outside = new Station("far", "Far", "", List.of(), new Box(40, 0, 0, 41, 1, 1), List.of(), Map.of());
+    Station outside = new Station("far", "Far", "", List.of(), new Box(40, 0, 0, 41, 1, 1), List.of(), Map.of(), Set.of(), List.of(), "", "");
     assertEquals("the clean copy has no blocks there",
         TutorialServer.reason(assertThrows(CompletionException.class, repair.look(outside)::join)));
-    Station further = new Station("far", "Far", "", List.of(), new Box(-9, 0, 0, -8, 1, 1), List.of(), Map.of());
+    Station further = new Station("far", "Far", "", List.of(), new Box(-9, 0, 0, -8, 1, 1), List.of(), Map.of(), Set.of(), List.of(), "", "");
     assertThrows(CompletionException.class, repair.look(further)::join);
   }
 

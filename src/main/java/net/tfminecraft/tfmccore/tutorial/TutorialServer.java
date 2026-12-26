@@ -41,6 +41,7 @@ public final class TutorialServer implements Listener {
     static final String CONFIG = "tutorial.yml";
     private static final long SPARE = 5L << 30;
     private static final long LOOK_TICKS = 100;
+    private static final long KIT_TICKS = 10;
 
     private final JavaPlugin plugin;
     private final CleanCopies copies;
@@ -54,6 +55,9 @@ public final class TutorialServer implements Listener {
             work -> Thread.ofPlatform().daemon().name("TFMCCore tutorial").unstarted(work));
     private StationKeeper stations;
     private FullReset fullReset;
+    private Kits kits;
+    private CityMenu menu;
+    private WallMap wall;
     private boolean safe;
     private boolean savePlanned;
 
@@ -122,6 +126,8 @@ public final class TutorialServer implements Listener {
         plugin.getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS,
                 event -> event.registrar().register(command.build(), TutorialCommand.DESCRIPTION));
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
+        plugin.getServer().getPluginManager().registerEvents(kits, plugin);
+        if (wall != null) plugin.getServer().getPluginManager().registerEvents(wall, plugin);
     }
 
     void startStations() {
@@ -129,11 +135,19 @@ public final class TutorialServer implements Listener {
         readPlan();
         // Where a lock of the reset does not hold, this may not be Tutorial's map or its clean copy
         safe = report != null && report.version() > 0;
-        stations = new StationKeeper(plugin, safe ? Station.all(config, plugin.getLogger()) : List.of(),
+        List<Station> all = Station.all(config, plugin.getLogger());
+        kits = new Kits(plugin, all);
+        menu = new CityMenu(plugin.getServer(), all, kits);
+        if (config.isConfigurationSection("wall-map")) wall = new WallMap(config.getConfigurationSection("wall-map"), all, menu::go);
+        stations = new StationKeeper(plugin, safe ? all : List.of(),
                 new StationRepair(plugin, copies, worker, main), new Culprits(plugin.getServer()), worker, main, clock,
                 () -> savePlanned, builders.keySet(), Duration.ofMinutes(config.getInt("repair-after-minutes", 10)));
         fullReset = new FullReset(plugin, config.getString("lobby", "lobby"));
-        plugin.getServer().getScheduler().runTaskTimer(plugin, stations::look, LOOK_TICKS, LOOK_TICKS);
+        plugin.getServer().getScheduler().runTaskTimer(plugin, () -> {
+            stations.look();
+            if (wall != null) wall.look(plugin.getServer().getWorld(MapData.WORLD));
+        }, LOOK_TICKS, LOOK_TICKS);
+        plugin.getServer().getScheduler().runTaskTimer(plugin, kits::look, KIT_TICKS, KIT_TICKS);
     }
 
     @EventHandler
@@ -180,6 +194,10 @@ public final class TutorialServer implements Listener {
 
     StationKeeper stations() {
         return stations;
+    }
+
+    CityMenu menu() {
+        return menu;
     }
 
     void fixHere(Player player) {
