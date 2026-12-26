@@ -205,6 +205,15 @@ class MapFilesTest {
   }
 
   @Test
+  void anEntityBelowZeroBelongsToTheBlockItIsIn() throws IOException {
+    byte[] bytes = Cells.structure(4556, new Box(-4, -40, 0, 3, -30, 3), Map.of(),
+        List.of(Map.of("id", "minecraft:painting", "Pos", List.of(-0.5, -32.5, 1.5))));
+    var entity = Nbt.maps(Nbt.read(new DataInputStream(new java.util.zip.GZIPInputStream(new ByteArrayInputStream(bytes)))).get("entities")).getFirst();
+    assertEquals(List.of(3, 7, 1), entity.get("blockPos"));
+    assertEquals(List.of(3.5, 7.5, 1.5), entity.get("pos"));
+  }
+
+  @Test
   void theServersPictureOfABoxIsReadBack() throws IOException {
     Box box = new Box(16, 60, 32, 20, 62, 35);
     Cells.Cell chest = cell("chest", Map.of("id", "minecraft:chest"));

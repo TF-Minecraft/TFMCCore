@@ -271,6 +271,9 @@ tutorial:
     type: staff
     text: "<error>That did not work: {reason}"
   # Repairs. "left" counts what plugins keep records of, such as crops and lockable chests somebody placed.
+  not-reset:
+    type: staff
+    text: "<error>The map was not put back at the last start, so stations are switched off. See <accent>/tutorial status</accent>."
   no-station:
     type: staff
     text: "<error>You are not in a station."

@@ -6,7 +6,9 @@ import java.io.DataInputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.IntBuffer;
+import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -20,6 +22,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 import java.util.zip.GZIPInputStream;
@@ -36,6 +39,7 @@ import org.bukkit.plugin.Plugin;
 import org.bukkit.structure.Structure;
 import org.bukkit.structure.StructureManager;
 import org.bukkit.util.BlockVector;
+import org.bukkit.util.BoundingBox;
 
 /**
  * Compares a station with the clean copy, puts it back, or saves it, while people play. One station at a time and one
@@ -68,13 +72,16 @@ final class StationRepair {
         }
     }
 
-    private record Saved(Map<String, Object> chunk, Cells blocks, List<Map<String, Object>> entities) {}
+    /** {@code all} are the entities of the whole station: furniture may stand on the edge of a chunk. */
+    private record Saved(Map<String, Object> chunk, Cells blocks, List<Map<String, Object>> entities,
+            List<Map<String, Object>> all) {}
 
     private record Living(Entity entity, Map<String, Object> data) {}
 
-    private record Live(byte[] structure, List<Living> entities) {}
+    /** {@code around} are the entities in and next to this part of the station. */
+    private record Live(byte[] structure, List<Living> entities, List<Living> around) {}
 
-    private record Repair(Box box, int dataVersion, Map<Integer, Cells.Cell> blocks, List<Map<String, Object>> entities,
+    private record Repair(Box box, int dataVersion, Cells live, Map<Integer, Cells.Cell> blocks, List<Map<String, Object>> entities,
             List<Entity> wrong, Damage damage) {}
 
     private interface Work<T> {
@@ -112,14 +119,14 @@ final class StationRepair {
 
     private CompletableFuture<Damage> each(Station station, BooleanSupplier goOn,
             Function<Repair, CompletableFuture<Damage>> step) {
-        return queue(() -> {
+        return queue(() -> work(() -> entities(station), worker).thenCompose(entities -> {
             CompletableFuture<Damage> all = CompletableFuture.completedFuture(Damage.NONE);
             for (Box part : station.borders().chunks()) {
                 all = all.thenCompose(before -> before.stopped() ? CompletableFuture.completedFuture(before)
-                        : withChunk(part, (saved, live) -> compare(station, part, saved, live), step).thenApply(before::and));
+                        : withChunk(part, entities, (saved, live) -> compare(station, part, saved, live), step).thenApply(before::and));
             }
             return all;
-        });
+        }));
     }
 
     private interface Comparison<T> {
@@ -127,16 +134,18 @@ final class StationRepair {
     }
 
     /** Reads both sides of one chunk, compares them on the worker and hands the result on, with the chunk kept loaded. */
-    private <T, R> CompletableFuture<R> withChunk(Box part, Comparison<T> comparison, Function<T, CompletableFuture<R>> then) {
-        World world = plugin.getServer().getWorld(MapData.WORLD);
-        return work(() -> saved(part), worker)
-                .thenComposeAsync(saved -> world.getChunkAtAsync(part.chunkX(), part.chunkZ()).thenCompose(chunk -> {
-                    chunk.addPluginChunkTicket(plugin);
-                    return work(() -> live(world, chunk, part), main)
-                            .thenCompose(live -> work(() -> comparison.compare(saved, live), worker))
-                            .thenCompose(then)
-                            .whenCompleteAsync((done, failed) -> chunk.removePluginChunkTicket(plugin), main);
-                }), main);
+    private <T, R> CompletableFuture<R> withChunk(Box part, List<Map<String, Object>> entities, Comparison<T> comparison,
+            Function<T, CompletableFuture<R>> then) {
+        return work(() -> saved(part, entities), worker).thenComposeAsync(saved -> {
+            World world = plugin.getServer().getWorld(MapData.WORLD);
+            return world.getChunkAtAsync(part.chunkX(), part.chunkZ()).thenCompose(chunk -> {
+                chunk.addPluginChunkTicket(plugin);
+                return work(() -> live(world, chunk, part), main)
+                        .thenCompose(live -> work(() -> comparison.compare(saved, live), worker))
+                        .thenCompose(then)
+                        .whenCompleteAsync((done, failed) -> chunk.removePluginChunkTicket(plugin), main);
+            });
+        }, main);
     }
 
     private static <T> CompletableFuture<T> work(Work<T> work, Executor where) {
@@ -151,16 +160,24 @@ final class StationRepair {
 
     // ---- the two sides ----
 
-    private Saved saved(Box part) throws IOException {
+    private List<Map<String, Object>> entities(Station station) throws IOException {
+        List<Map<String, Object>> entities = new ArrayList<>();
+        for (Box part : station.borders().chunks()) {
+            for (Map<String, Object> entity : Nbt.maps(Nbt.map(chunk("entities", part)).get("Entities")))
+                if (inside(part, entity) && !Rules.dead(entity)) entities.add(entity);
+        }
+        return entities;
+    }
+
+    private Saved saved(Box part, List<Map<String, Object>> entities) throws IOException {
         Map<String, Object> chunk = chunk("region", part);
         if (chunk == null) throw new Refused("the clean copy has no blocks there");
-        List<Map<String, Object>> entities = Nbt.maps(Nbt.map(chunk("entities", part)).get("Entities")).stream()
-                .filter(entity -> inside(part, entity) && !Rules.dead(entity)).toList();
-        return new Saved(chunk, Cells.saved(chunk, part), entities);
+        return new Saved(chunk, Cells.saved(chunk, part), entities.stream().filter(entity -> inside(part, entity)).toList(), entities);
     }
 
     private Map<String, Object> chunk(String kind, Box part) throws IOException {
-        return RegionFiles.chunk(copies.file(file(kind, part)), RegionFiles.index(part.chunkX(), part.chunkZ()));
+        Path file = copies.file(file(kind, part));
+        return file == null ? null : RegionFiles.chunk(file, RegionFiles.index(part.chunkX(), part.chunkZ()));
     }
 
     private static String file(String kind, Box part) {
@@ -179,14 +196,14 @@ final class StationRepair {
                 new BlockVector(part.width(), part.height(), part.depth()), false);
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         structures.saveStructure(bytes, structure);
-        List<Living> entities = new ArrayList<>();
-        for (Entity entity : chunk.getEntities()) {
-            Location at = entity.getLocation();
-            if (!CARRIES_ITSELF.contains(entity.getType()) || !part.contains(at.getX(), at.getY(), at.getZ())) continue;
+        chunk.getEntities(); // waits until they are loaded
+        List<Living> around = new ArrayList<>();
+        BoundingBox reach = new BoundingBox(part.x0(), part.y0(), part.z0(), part.x1() + 1, part.y1() + 1, part.z1() + 1).expand(HITBOX);
+        for (Entity entity : world.getNearbyEntities(reach, entity -> CARRIES_ITSELF.contains(entity.getType()))) {
             byte[] data = plugin.getServer().getUnsafe().serializeEntity(entity);
-            entities.add(new Living(entity, Nbt.read(new DataInputStream(new GZIPInputStream(new ByteArrayInputStream(data))))));
+            around.add(new Living(entity, Nbt.read(new DataInputStream(new GZIPInputStream(new ByteArrayInputStream(data))))));
         }
-        return new Live(bytes.toByteArray(), entities);
+        return new Live(bytes.toByteArray(), around.stream().filter(living -> inside(part, living.data())).toList(), around);
     }
 
     // ---- putting back ----
@@ -199,7 +216,8 @@ final class StationRepair {
             Cells.Cell clean = saved.blocks().at(i);
             Rules.Verdict verdict = Rules.verdict(clean, live.at(i));
             if (verdict == Rules.Verdict.SAME) continue;
-            if (verdict == Rules.Verdict.LEAVE || station.leaves(part.x(i), part.y(i), part.z(i))) left.add(i);
+            if (station.leaves(part.x(i), part.y(i), part.z(i)) || verdict == Rules.Verdict.LEAVE
+                    && !hitbox(i, saved.blocks(), live, saved.all(), furniture -> !otherFurniture(furniture, now))) left.add(i);
             else blocks.put(i, clean);
         }
         List<Map<String, Object>> entities = new ArrayList<>();
@@ -208,23 +226,18 @@ final class StationRepair {
         for (Map<String, Object> clean : saved.entities()) {
             if (!CARRIES_ITSELF.contains(type(clean)) || stands(clean, now)) continue;
             Spot spot = spot(clean);
-            int block = part.index(spot.x(), spot.y(), spot.z());
-            // A piece of furniture comes back with its hitbox, which counts as someone else's until then
-            Set<Integer> hitbox = hitbox(clean, saved.blocks(), live, left);
-            if (!Rules.comesBack(clean) || left.contains(block) && !hitbox.contains(block) || otherFurniture(clean, now)
+            if (!Rules.comesBack(clean) || left.contains(part.index(spot.x(), spot.y(), spot.z())) || otherFurniture(clean, now)
                     || station.leaves(spot.x(), spot.y(), spot.z())) {
                 leftEntities++;
                 continue;
             }
-            for (int i : hitbox) blocks.put(i, saved.blocks().at(i));
-            left.removeAll(hitbox);
             for (Living living : now.entities()) if (samePlace(clean, living.data())) wrong.add(living.entity());
             entities.add(clean);
         }
         Set<Spot> changed = new HashSet<>();
         for (int i : blocks.keySet()) changed.add(new Spot(part.x(i), part.y(i), part.z(i)));
         for (Map<String, Object> entity : entities) changed.add(spot(entity));
-        return new Repair(part, Nbt.number(saved.chunk().get("DataVersion")), blocks, entities, wrong,
+        return new Repair(part, Nbt.number(saved.chunk().get("DataVersion")), live, blocks, entities, wrong,
                 new Damage(changed, left.size() + leftEntities, false));
     }
 
@@ -247,29 +260,31 @@ final class StationRepair {
     /** Another piece stands there now, and may belong to a plugin. */
     private static boolean otherFurniture(Map<String, Object> clean, Live now) {
         Cells.Place at = Cells.Place.of(clean);
-        return now.entities().stream().map(Living::data)
-                .anyMatch(data -> Rules.furniture(data) != null && at.near(Cells.Place.of(data), 0.9));
+        return now.around().stream().map(Living::data).anyMatch(data -> Rules.furniture(data) != null
+                && !same(clean, data) && at.near(Cells.Place.of(data), 0.9));
     }
 
-    /** The invisible blocks of a piece of furniture that only one side has, where the other side has nothing. */
-    private static Set<Integer> hitbox(Map<String, Object> furniture, Cells with, Cells without, Set<Integer> left) {
-        Set<Integer> hitbox = new HashSet<>();
-        if (Rules.furniture(furniture) == null) return hitbox;
-        Cells.Place at = Cells.Place.of(furniture);
-        for (int i : left) {
-            Cells.Place middle = new Cells.Place(with.box.x(i) + 0.5, with.box.y(i) + 0.5, with.box.z(i) + 0.5);
-            if (with.at(i).name().equals("barrier") && without.at(i).name().endsWith("air") && at.near(middle, HITBOX)) hitbox.add(i);
-        }
-        return hitbox;
+    /**
+     * Whether this invisible block, which only one side has, belongs to a piece of furniture that comes back: the
+     * nearest one of that side. Next to anything else it is somebody else's.
+     */
+    private static boolean hitbox(int i, Cells with, Cells without, List<Map<String, Object>> entities,
+            Predicate<Map<String, Object>> wanted) {
+        if (!with.at(i).name().equals("barrier") || !without.at(i).name().endsWith("air")) return false;
+        Cells.Place middle = new Cells.Place(with.box.x(i) + 0.5, with.box.y(i) + 0.5, with.box.z(i) + 0.5);
+        return entities.stream().filter(entity -> Cells.Place.of(entity).near(middle, HITBOX))
+                .min(Comparator.comparingDouble(entity -> Cells.Place.of(entity).distance(middle)))
+                .filter(entity -> Rules.furniture(entity) != null && Rules.comesBack(entity)).filter(wanted).isPresent();
     }
 
     private CompletableFuture<Damage> put(Repair repair, BooleanSupplier goOn) {
         if (repair.damage().changed().isEmpty()) return CompletableFuture.completedFuture(repair.damage());
         return work(() -> structure(repair, repair.blocks(), List.of()).getPalettes().getFirst().getBlocks().iterator(), main)
-                .thenCompose(blocks -> blocks(repair.box(), blocks, goOn))
+                .thenCompose(blocks -> blocks(repair, blocks, goOn))
                 .thenCompose(done -> work(() -> {
-                    if (done) entities(repair);
-                    return done ? repair.damage() : new Damage(Set.of(), 0, true);
+                    if (!done || !goOn.getAsBoolean()) return new Damage(Set.of(), 0, true);
+                    entities(repair);
+                    return repair.damage();
                 }, main));
     }
 
@@ -280,17 +295,20 @@ final class StationRepair {
     }
 
     /** Some blocks now, the rest in the next ticks. Without physics: nothing falls, breaks off or drops. */
-    private CompletableFuture<Boolean> blocks(Box box, Iterator<BlockState> blocks, BooleanSupplier goOn) {
+    private CompletableFuture<Boolean> blocks(Repair repair, Iterator<BlockState> blocks, BooleanSupplier goOn) {
         return work(() -> {
             if (!goOn.getAsBoolean()) return false;
+            Box box = repair.box();
             World world = plugin.getServer().getWorld(MapData.WORLD);
             for (int i = 0; i < BLOCKS_PER_TICK && blocks.hasNext(); i++) {
                 BlockState block = blocks.next();
-                block.copy(new Location(world, box.x0() + block.getX(), box.y0() + block.getY(), box.z0() + block.getZ()))
-                        .update(true, false);
+                Location at = new Location(world, box.x0() + block.getX(), box.y0() + block.getY(), box.z0() + block.getZ());
+                String seen = repair.live().at(box.index(at.getBlockX(), at.getBlockY(), at.getBlockZ())).name();
+                // Somebody may have placed a chest there since the comparison
+                if (world.getBlockAt(at).getType().getKey().getKey().equals(seen)) block.copy(at).update(true, false);
             }
             return true;
-        }, main).thenCompose(done -> done && blocks.hasNext() ? blocks(box, blocks, goOn) : CompletableFuture.completedFuture(done));
+        }, main).thenCompose(done -> done && blocks.hasNext() ? blocks(repair, blocks, goOn) : CompletableFuture.completedFuture(done));
     }
 
     private void entities(Repair repair) throws IOException {
@@ -306,40 +324,41 @@ final class StationRepair {
 
     /** Makes the station as it stands part of the clean copy. The result says how much was saved and what couldn't be. */
     CompletableFuture<Damage> save(Station station, String by, String at, long spare) {
-        return queue(() -> {
+        return queue(() -> work(() -> entities(station), worker).thenCompose(entities -> {
             Map<String, Map<Integer, Map<String, Object>>> changes = new HashMap<>();
             CompletableFuture<Damage> all = CompletableFuture.completedFuture(Damage.NONE);
             for (Box part : station.borders().chunks()) {
-                all = all.thenCompose(before -> withChunk(part, (saved, live) -> take(station, part, saved, live, changes),
+                all = all.thenCompose(before -> withChunk(part, entities, (saved, live) -> take(station, part, saved, live, changes),
                         CompletableFuture::completedFuture).thenApply(before::and));
             }
             return all.thenCompose(taken -> work(() -> {
                 if (!changes.isEmpty()) copies.change(changes, by, at, spare);
                 return taken;
             }, worker));
-        });
+        }));
     }
 
     private Damage take(Station station, Box part, Saved saved, Live now,
             Map<String, Map<Integer, Map<String, Object>>> changes) throws IOException {
         Cells live = Cells.live(now.structure(), part);
         Map<Integer, Cells.Cell> blocks = new LinkedHashMap<>();
-        Set<Integer> left = new HashSet<>();
+        List<Map<String, Object>> around = now.around().stream().map(Living::data).toList();
+        int left = 0;
         for (int i = 0; i < part.size(); i++) {
             Cells.Cell clean = saved.blocks().at(i);
             if (Rules.verdict(clean, live.at(i)) == Rules.Verdict.SAME) continue;
-            boolean owned = Rules.owned(clean) || Rules.owned(live.at(i));
-            if (owned || station.leaves(part.x(i), part.y(i), part.z(i))) left.add(i);
+            boolean owned = (Rules.owned(clean) || Rules.owned(live.at(i))) && !hitbox(i, saved.blocks(), live, saved.all(), gone -> true)
+                    && !hitbox(i, live, saved.blocks(), around, added -> true);
+            if (owned || station.leaves(part.x(i), part.y(i), part.z(i))) left++;
             else blocks.put(i, live.at(i));
         }
-        List<Map<String, Object>> gone = saved.entities().stream().filter(clean -> Rules.comesBack(clean) && !stands(clean, now)).toList();
-        List<Map<String, Object>> added = now.entities().stream().map(Living::data)
-                .filter(entity -> Rules.comesBack(entity) && saved.entities().stream().noneMatch(clean -> same(clean, entity))).toList();
-        Set<Integer> hitboxes = new HashSet<>();
-        for (Map<String, Object> furniture : gone) hitboxes.addAll(hitbox(furniture, saved.blocks(), live, left));
-        for (Map<String, Object> furniture : added) hitboxes.addAll(hitbox(furniture, live, saved.blocks(), left));
-        for (int i : hitboxes) blocks.put(i, live.at(i));
-        left.removeAll(hitboxes);
+        Predicate<Map<String, Object>> counts = entity -> {
+            Spot spot = spot(entity);
+            return Rules.comesBack(entity) && !station.leaves(spot.x(), spot.y(), spot.z());
+        };
+        List<Map<String, Object>> gone = saved.entities().stream().filter(counts).filter(clean -> !stands(clean, now)).toList();
+        List<Map<String, Object>> added = now.entities().stream().map(Living::data).filter(counts)
+                .filter(entity -> saved.entities().stream().noneMatch(clean -> same(clean, entity))).toList();
 
         int index = RegionFiles.index(part.chunkX(), part.chunkZ());
         Set<Spot> changed = new HashSet<>();
@@ -364,7 +383,7 @@ final class StationRepair {
             changes.computeIfAbsent(file("entities", part), file -> new HashMap<>()).put(index, chunk);
             Stream.concat(gone.stream(), added.stream()).forEach(entity -> changed.add(spot(entity)));
         }
-        return new Damage(changed, left.size(), false);
+        return new Damage(changed, left, false);
     }
 
     private static boolean stands(Map<String, Object> clean, Live now) {
@@ -373,6 +392,6 @@ final class StationRepair {
 
     private static Spot spot(Map<String, Object> entity) {
         Cells.Place at = Cells.Place.of(entity);
-        return new Spot((int) Math.floor(at.x()), (int) Math.floor(at.y()), (int) Math.floor(at.z()));
+        return new Spot(at.blockX(), at.blockY(), at.blockZ());
     }
 }

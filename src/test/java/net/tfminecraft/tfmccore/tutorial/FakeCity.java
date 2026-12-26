@@ -18,13 +18,16 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Predicate;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
 import org.bukkit.Chunk;
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.Server;
 import org.bukkit.UnsafeValues;
 import org.bukkit.World;
+import org.bukkit.block.Block;
 import org.bukkit.block.BlockState;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
@@ -33,6 +36,7 @@ import org.bukkit.structure.Palette;
 import org.bukkit.structure.Structure;
 import org.bukkit.structure.StructureManager;
 import org.bukkit.util.BlockVector;
+import org.bukkit.util.BoundingBox;
 
 /** Two chunks of a running world that takes and gives structures, and a clean copy of them. */
 final class FakeCity {
@@ -64,9 +68,16 @@ final class FakeCity {
     for (int i = 0; i < 2; i++) {
       int x = i;
       when(world.getChunkAtAsync(x, 0)).thenReturn(CompletableFuture.completedFuture(chunks[x]));
-      when(chunks[x].getEntities()).thenAnswer(call -> entities.keySet().stream()
-          .filter(entity -> entity.getLocation().getBlockX() >> 4 == x).toArray(Entity[]::new));
     }
+    when(world.getNearbyEntities(any(BoundingBox.class), any())).thenAnswer(call -> entities.keySet().stream()
+        .filter(entity -> call.<BoundingBox>getArgument(0).contains(entity.getLocation().toVector()))
+        .filter(call.<Predicate<Entity>>getArgument(1)).toList());
+    when(world.getBlockAt(any(Location.class))).thenAnswer(call -> {
+      Location at = call.getArgument(0);
+      Block block = mock(Block.class);
+      when(block.getType()).thenReturn(Material.matchMaterial(at(at.getBlockX(), at.getBlockY(), at.getBlockZ())));
+      return block;
+    });
     when(structures.createStructure()).thenAnswer(call -> taken());
     doAnswer(call -> {
       call.<OutputStream>getArgument(0).write(((Picture) call.getArgument(1)).bytes());
@@ -189,7 +200,8 @@ final class FakeCity {
     RegionFiles.replace(empty, tutorial.server.resolve(MapData.CITY), region);
     Path file = tutorial.server.resolve("TFMC_S2/entities/r.0.0.mca");
     Files.createDirectories(file.getParent());
-    RegionFiles.replace(empty, file, things);
+    Files.deleteIfExists(file);
+    if (!things.isEmpty()) RegionFiles.replace(empty, file, things);
     return tutorial.saved().reset().copies;
   }
 }

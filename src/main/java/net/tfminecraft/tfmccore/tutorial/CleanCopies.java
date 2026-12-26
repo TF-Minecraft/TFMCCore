@@ -79,6 +79,11 @@ final class CleanCopies {
         return Files.exists(file) ? read(file, Request.class) : null;
     }
 
+    /** Plans this for the version in use. A station that is being saved can't change the version meanwhile. */
+    synchronized void plan(String action, String by, String at) throws IOException {
+        request(new Request(action, current(), by, at));
+    }
+
     /** Plans what happens at the next reset; null forgets it. */
     void request(Request request) throws IOException {
         Path file = folder.resolve("request.json");
@@ -152,13 +157,12 @@ final class CleanCopies {
         return next;
     }
 
-    /** A file of the version in use. Only for the worker. */
+    /** A file of the version in use, or null. Only for the worker. */
     Path file(String name) throws IOException {
         int current = current();
         if (used == null || used.version() != current) used = version(current);
         Entry entry = used.files().get(name);
-        if (entry == null) throw new Refused("the clean copy has no " + name);
-        return object(entry.sha256());
+        return entry == null ? null : object(entry.sha256());
     }
 
     /**
@@ -168,14 +172,12 @@ final class CleanCopies {
      * @param changes per map file the chunks to replace, by their place in it
      */
     Version change(Map<String, Map<Integer, Map<String, Object>>> changes, String by, String at, long spare) throws IOException {
-        Request planned = request();
-        if (planned != null && planned.action().equals(Request.UNDO))
-            throw new Refused("going back to the clean copy before this one is planned; cancel that first");
+        nothingPlanned();
         Version old = version(current());
         SortedMap<String, Entry> files = new TreeMap<>(old.files());
         for (var change : changes.entrySet()) {
             Path from = file(change.getKey());
-            needSpace(2 * Files.size(from), spare);
+            needSpace(from == null ? 0 : 2 * Files.size(from), spare);
             Path made = folder.resolve("changed.part");
             RegionFiles.replace(from, made, change.getValue());
             Entry entry = new Entry(Files.size(made), sha256(made));
@@ -186,11 +188,20 @@ final class CleanCopies {
             Files.delete(made);
         }
         syncFolder(folder.resolve("objects"));
-        Version next = next(old.version(), old.worldId(), by, at, files);
-        add(next);
-        // A save of everything that is planned was asked at the old version, and would be forgotten
-        if (planned != null) request(new Request(planned.action(), next.version(), planned.by(), planned.at()));
-        return next;
+        synchronized (this) {
+            nothingPlanned();
+            Version next = next(old.version(), old.worldId(), by, at, files);
+            add(next);
+            return next;
+        }
+    }
+
+    /** What is planned was asked for the version in use, and would be forgotten with another one. */
+    private void nothingPlanned() throws IOException {
+        Request planned = request();
+        if (planned == null) return;
+        throw new Refused(planned.action().equals(Request.SAVE) ? "the whole map is saved at the next restart, this station too"
+                : "going back to the clean copy before this one is planned; cancel that first");
     }
 
     private Version next(int before, String worldId, String by, String at, SortedMap<String, Entry> files) {

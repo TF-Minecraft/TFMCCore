@@ -70,7 +70,9 @@ On a server with `TFMC_Map` it never stops anything.
 
 A station somebody was in is compared with the clean copy once it has been empty for ten minutes, and put back where it
 differs, a few blocks per tick. Coming in stops that; `/tutorial fix` does it while people stand there. Both leave a station
-alone while somebody builds near it in edit mode. While `save all` is planned nothing repairs itself, so that no new building is lost.
+alone while somebody builds near it in edit mode. While `save all` is planned nothing repairs itself, so that no new building is lost, and
+`save <station>` is refused because the restart saves everything. Stations are switched off when the last start did not put the
+map back, for example because one of the locks failed.
 
 Only what no plugin keeps a record of is put back: blocks, the contents and texts of saved chests and signs, item frames,
 paintings and ItemsAdder furniture. The restart does the rest, because it puts the plugins' data back too:

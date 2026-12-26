@@ -127,9 +127,50 @@ class StationRepairTest {
     city.set(10, 0, 10, "air");
     station(List.of()).leaves(0, 0, 0);
     Station careful = station(List.of(new Box(10, 0, 10, 20, 5, 12)));
+    for (Entity entity : List.copyOf(city.entities.keySet())) entity.remove();
     damage = repair.repair(careful, () -> true).join();
     assertEquals(Set.of(), damage.changed());
     assertEquals("air", city.at(10, 0, 10));
+    city.stand(FakeCity.furniture("tfmc:lamp", 14.5, 1.03, 11.5));
+    assertEquals(Set.of(), repair.save(careful, "Builder", AT, 0).join().changed());
+  }
+
+  @Test
+  void furnitureOnTheEdgeOfAChunkComesBackWhole() throws IOException {
+    city.stand(FakeCity.furniture("tfmc:wide", 15.5, 3.03, 11.5));
+    city.set(15, 3, 11, "barrier");
+    city.set(16, 3, 11, "barrier");
+    // closer to a shelf that a plugin keeps a record of
+    city.stand(FakeCity.entity("armor_stand", 17.5, 3, 11.5, Map.of()));
+    city.set(17, 3, 11, "barrier");
+    save();
+    standing("tfmc:wide").remove();
+    for (int x = 15; x <= 17; x++) city.set(x, 3, 11, "air");
+    var damage = fix();
+    assertEquals(Set.of(spot(15, 3, 11), spot(16, 3, 11)), damage.changed());
+    assertEquals(1, damage.left());
+    assertEquals("barrier", city.at(16, 3, 11));
+    assertEquals("air", city.at(17, 3, 11));
+  }
+
+  @Test
+  void whatSomebodyPlacesDuringTheRepairStays() {
+    city.set(10, 0, 10, "air");
+    city.set(11, 0, 10, "air");
+    int[] asked = {0};
+    var damage = repair.repair(station, () -> {
+      if (asked[0]++ == 0) city.set(10, 0, 10, "chest");
+      return true;
+    }).join();
+    assertEquals(2, damage.changed().size());
+    assertEquals("chest", city.at(10, 0, 10));
+    assertEquals("stone", city.at(11, 0, 10));
+
+    // the furniture waits when somebody comes in after the last block
+    standing("tfmc:table").remove();
+    asked[0] = 0;
+    assertTrue(repair.repair(station, () -> asked[0]++ < 1).join().stopped());
+    assertEquals(4, city.entities.size());
   }
 
   @Test
@@ -159,11 +200,7 @@ class StationRepairTest {
     assertEquals("the clean copy has no blocks there",
         TutorialServer.reason(assertThrows(CompletionException.class, repair.look(outside)::join)));
     Station further = new Station("far", "Far", "", List.of(), new Box(-9, 0, 0, -8, 1, 1), List.of(), Map.of());
-    assertEquals("the clean copy has no TFMC_S2/region/r.-1.0.mca", reasonOf(further));
-  }
-
-  private String reasonOf(Station wrong) {
-    return TutorialServer.reason(assertThrows(CompletionException.class, repair.look(wrong)::join));
+    assertThrows(CompletionException.class, repair.look(further)::join);
   }
 
   // ---- saving ----
@@ -210,15 +247,15 @@ class StationRepairTest {
   }
 
   @Test
-  void aPlannedSaveStaysPlannedAndAPlannedUndoComesFirst() throws IOException {
+  void whatIsPlannedForTheRestartIsNotForgotten() throws IOException {
     int current = copies.current();
-    copies.request(new CleanCopies.Request("save", current, "Other", AT));
     city.set(10, 0, 10, "gold_block");
-    repair.save(station, "Builder", AT, 0).join();
-    assertEquals(new CleanCopies.Request("save", current + 1, "Other", AT), copies.request());
-    copies.request(new CleanCopies.Request("undo", current + 1, "Other", AT));
-    city.set(10, 0, 10, "stone");
-    assertTrue(TutorialServer.reason(assertThrows(CompletionException.class, repair.save(station, "Builder", AT, 0)::join)).startsWith("going back"));
-    assertEquals(current + 1, copies.current());
+    for (String action : List.of("save", "undo")) {
+      copies.plan(action, "Other", AT);
+      String reason = TutorialServer.reason(assertThrows(CompletionException.class, repair.save(station, "Builder", AT, 0)::join));
+      assertTrue(reason.startsWith(action.equals("save") ? "the whole map is saved" : "going back"), reason);
+      assertEquals(new CleanCopies.Request(action, current, "Other", AT), copies.request());
+      assertEquals(current, copies.current());
+    }
   }
 }

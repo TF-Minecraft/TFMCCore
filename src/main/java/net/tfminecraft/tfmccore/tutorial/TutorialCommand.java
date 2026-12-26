@@ -44,13 +44,13 @@ final class TutorialCommand {
                 .then(literal("save", SAVE)
                         .then(Commands.literal("all").executes(does(sender -> tutorial.save(sender, false)))
                                 .then(Commands.literal("confirm").executes(does(sender -> tutorial.save(sender, true)))))
-                        .then(station().executes(withStation(tutorial::saveStation))))
+                        .then(station().executes(ready(withStation(tutorial::saveStation)))))
                 .then(literal("fix", FIX)
                         .then(Commands.literal("here").requires(source -> source.getSender() instanceof Player)
-                                .executes(does(sender -> tutorial.fixHere((Player) sender))))
-                        .then(Commands.literal("all").executes(does(sender -> tutorial.stations().fix(sender, tutorial.stations().all()))))
-                        .then(station().executes(withStation((sender, one) -> tutorial.stations().fix(sender, List.of(one))))))
-                .then(literal("reset", SAVE).executes(does(tutorial::reset))
+                                .executes(ready(does(sender -> tutorial.fixHere((Player) sender)))))
+                        .then(Commands.literal("all").executes(ready(does(sender -> tutorial.stations().fix(sender, tutorial.stations().all())))))
+                        .then(station().executes(ready(withStation((sender, one) -> tutorial.stations().fix(sender, List.of(one)))))))
+                .then(literal("reset", SAVE).executes(ready(does(tutorial::reset)))
                         .then(Commands.literal("cancel").executes(does(tutorial::cancelReset))))
                 .then(literal("undo", SAVE).executes(does(tutorial::undo)))
                 .build();
@@ -76,6 +76,10 @@ final class TutorialCommand {
                     station -> action.accept(sender, station), () -> Texts.send(sender, "tutorial.unknown-station", "station", id));
             return Command.SINGLE_SUCCESS;
         };
+    }
+
+    private Command<CommandSourceStack> ready(Command<CommandSourceStack> action) {
+        return context -> tutorial.ready(context.getSource().getSender()) ? action.run(context) : Command.SINGLE_SUCCESS;
     }
 
     private static boolean may(CommandSourceStack source, String permission) {

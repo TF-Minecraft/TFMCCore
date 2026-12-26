@@ -429,12 +429,21 @@ class TutorialServerTest {
   }
 
   @Test
-  void aFullResetNeedsTheDailyReset() throws Exception {
+  void withoutAResetThatWorkedTheStationsAreOff() throws Exception {
+    withStation(new ArrayList<>());
     TutorialServer on = on();
     says(on, "tutorial reset");
     verify(scheduler).runTaskTimer(eq(plugin), any(Runnable.class), eq(0L), eq(20L));
-    tutorial.write(CONFIG, "enabled: true\n");
-    assertEquals(List.of("The daily reset is switched off."), says(load(), "tutorial reset"));
+    String config = "enabled: true\nstations: {forge: {place: [1, 1, 1, 0, 0], borders: 10 0 10 20 5 12}}\n";
+    for (String reset : List.of("", "daily-reset: true\n")) {
+      tutorial.write(CONFIG, config + reset);
+      if (!reset.isEmpty()) Files.delete(tutorial.server.resolve("tutorial-server.txt"));
+      on = load();
+      for (String command : List.of("reset", "fix all", "fix here", "fix forge", "save forge"))
+        assertEquals(List.of("The map was not put back at the last start, so stations are switched off. See /tutorial status."),
+            says(on, "tutorial " + command));
+      assertEquals(List.of(), on.stations().all());
+    }
   }
 
   @Test
@@ -442,6 +451,7 @@ class TutorialServerTest {
     TutorialServer on = on();
     says(on, "tutorial edit");
     Files.createDirectories(tutorial.server.resolve("tutorial-reset/request.json"));
+    on.startStations();
     assertEquals(List.of("Edit mode is off."), says(on, "tutorial edit"));
     assertTrue(log.contains("WARNING What is planned for the restart could not be read"), log.toString());
   }

@@ -176,7 +176,7 @@ final class Cells {
         for (Map<String, Object> entity : entities) {
             Place at = Place.of(entity);
             inside.add(Map.of("pos", List.of(at.x() - box.x0(), at.y() - box.y0(), at.z() - box.z0()),
-                    "blockPos", List.of((int) at.x() - box.x0(), (int) at.y() - box.y0(), (int) at.z() - box.z0()),
+                    "blockPos", List.of(at.blockX() - box.x0(), at.blockY() - box.y0(), at.blockZ() - box.z0()),
                     "nbt", entity));
         }
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
@@ -192,6 +192,22 @@ final class Cells {
         static Place of(Map<String, Object> entity) {
             List<?> at = (List<?>) entity.get("Pos");
             return new Place((Double) at.get(0), (Double) at.get(1), (Double) at.get(2));
+        }
+
+        int blockX() {
+            return (int) Math.floor(x);
+        }
+
+        int blockY() {
+            return (int) Math.floor(y);
+        }
+
+        int blockZ() {
+            return (int) Math.floor(z);
+        }
+
+        double distance(Place other) {
+            return Math.sqrt(Math.pow(x - other.x, 2) + Math.pow(y - other.y, 2) + Math.pow(z - other.z, 2));
         }
 
         boolean near(Place other, double by) {

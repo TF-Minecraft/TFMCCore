@@ -21,6 +21,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.bukkit.Location;
+import org.bukkit.World;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
@@ -100,8 +101,7 @@ final class StationKeeper {
         }
         for (Map.Entry<Station, Instant> visit : List.copyOf(visited.entrySet())) {
             Station station = visit.getKey();
-            if (visit.getValue().plus(empty).isAfter(now) || edited.containsKey(station) || busy.contains(station)) continue;
-            if (savePlanned.getAsBoolean()) return; // what a builder left for the save must not be taken away before it
+            if (visit.getValue().plus(empty).isAfter(now) || busy.contains(station) || !mayRepair(station, true)) continue;
             putBack(station, true).exceptionally(failed -> {
                 visited.remove(station); // not again every few seconds: the next visitor starts it again
                 return null;
@@ -116,15 +116,23 @@ final class StationKeeper {
     }
 
     private boolean nobodyIn(Station station) {
-        return plugin.getServer().getOnlinePlayers().stream().noneMatch(player -> station.equals(at(player.getLocation())));
+        return plugin.getServer().getOnlinePlayers().stream().map(Player::getLocation).noneMatch(at ->
+                at.getWorld().getName().equals(MapData.WORLD) && station.contains(at.getX(), at.getY(), at.getZ()));
+    }
+
+    /** What a builder made must not be taken away while they are there, or before the planned save took it. */
+    private boolean mayRepair(Station station, boolean alone) {
+        if (edited.containsKey(station)) return false;
+        return savePlanned.getAsBoolean() ? !alone && !built.contains(station) : !alone || nobodyIn(station);
     }
 
     /** Puts a station back and remembers who had changed it. On its own it stops when somebody comes in. */
     private CompletableFuture<PutBack> putBack(Station station, boolean alone) {
         Instant seen = visited.get(station);
         busy.add(station);
-        return repair.repair(station, () -> !edited.containsKey(station) && (!alone || nobodyIn(station)))
-                .thenApplyAsync(damage -> new PutBack(damage.changed().size(), damage.left(), who(station, damage), LocalTime.now(clock)), worker)
+        World world = plugin.getServer().getWorld(MapData.WORLD);
+        return repair.repair(station, () -> mayRepair(station, alone))
+                .thenApplyAsync(damage -> new PutBack(damage.changed().size(), damage.left(), who(world, station, damage), LocalTime.now(clock)), worker)
                 .whenCompleteAsync((done, failed) -> {
                     busy.remove(station);
                     if (failed != null) {
@@ -143,10 +151,10 @@ final class StationKeeper {
                 }, main);
     }
 
-    private Set<String> who(Station station, StationRepair.Damage damage) {
+    private Set<String> who(World world, Station station, StationRepair.Damage damage) {
         if (damage.changed().isEmpty()) return Set.of();
         try {
-            return culprits.of(station.borders(), damage.changed(), (int) Duration.between(started, clock.instant()).toSeconds() + 1);
+            return culprits.of(world, station.borders(), damage.changed(), (int) Duration.between(started, clock.instant()).toSeconds() + 1);
         } catch (RuntimeException | LinkageError failed) {
             plugin.getLogger().log(Level.WARNING, "CoreProtect could not be asked", failed);
             return Set.of();
@@ -162,7 +170,7 @@ final class StationKeeper {
     void fix(CommandSender sender, List<Station> wanted) {
         CompletableFuture<?> all = CompletableFuture.completedFuture(null);
         for (Station station : wanted) {
-            if (edited.containsKey(station) || built.contains(station) && savePlanned.getAsBoolean()) {
+            if (!mayRepair(station, false)) {
                 Texts.send(sender, "tutorial.fix-edited", "station", station.name());
                 continue;
             }
@@ -206,8 +214,9 @@ final class StationKeeper {
             });
             if (!old.isEmpty()) Texts.send(sender, "tutorial.status-check", "station", station.name(), "plugins", String.join(", ", old));
         }
+        World world = plugin.getServer().getWorld(MapData.WORLD);
         for (Station station : List.copyOf(visited.keySet())) {
-            repair.look(station).thenApplyAsync(damage -> Map.entry(damage, who(station, damage)), worker).thenAcceptAsync(found -> {
+            repair.look(station).thenApplyAsync(damage -> Map.entry(damage, who(world, station, damage)), worker).thenAcceptAsync(found -> {
                 StationRepair.Damage damage = found.getKey();
                 if (damage.changed().size() + damage.left() > 0) Texts.send(sender, "tutorial.status-damaged", "station", station.name(),
                         "count", damage.changed().size(), "left", damage.left(), "players", names(found.getValue()));

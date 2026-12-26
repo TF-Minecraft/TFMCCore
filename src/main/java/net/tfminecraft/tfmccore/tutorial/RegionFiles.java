@@ -56,9 +56,9 @@ final class RegionFiles {
         }
     }
 
-    /** Writes the file again with these chunks in place of its own. All others are copied as they are. */
+    /** Writes the file again with these chunks in place of its own. All others are copied as they are. {@code from} may be null. */
     static void replace(Path from, Path to, Map<Integer, Map<String, Object>> chunks) throws IOException {
-        ByteBuffer old = ByteBuffer.wrap(Files.readAllBytes(from));
+        ByteBuffer old = ByteBuffer.wrap(from == null ? new byte[2 * SECTOR] : Files.readAllBytes(from));
         ByteBuffer places = ByteBuffer.allocate(SECTOR);
         ByteArrayOutputStream body = new ByteArrayOutputStream(old.capacity());
         for (int index = 0; index < CHUNKS; index++) {

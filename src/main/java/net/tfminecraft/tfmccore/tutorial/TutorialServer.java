@@ -54,6 +54,8 @@ public final class TutorialServer implements Listener {
             work -> Thread.ofPlatform().daemon().name("TFMCCore tutorial").unstarted(work));
     private StationKeeper stations;
     private FullReset fullReset;
+    private boolean safe;
+    private boolean savePlanned;
 
     TutorialServer(JavaPlugin plugin, CleanCopies copies, YamlConfiguration config, boolean resets,
             DailyReset.Report report, Clock clock) {
@@ -124,9 +126,12 @@ public final class TutorialServer implements Listener {
 
     void startStations() {
         Executor main = work -> plugin.getServer().getScheduler().runTask(plugin, work);
-        stations = new StationKeeper(plugin, Station.all(config, plugin.getLogger()),
+        readPlan();
+        // Where a lock of the reset does not hold, this may not be Tutorial's map or its clean copy
+        safe = report != null && report.version() > 0;
+        stations = new StationKeeper(plugin, safe ? Station.all(config, plugin.getLogger()) : List.of(),
                 new StationRepair(plugin, copies, worker, main), new Culprits(plugin.getServer()), worker, main, clock,
-                this::savePlanned, Duration.ofMinutes(config.getInt("repair-after-minutes", 10)));
+                () -> savePlanned, Duration.ofMinutes(config.getInt("repair-after-minutes", 10)));
         fullReset = new FullReset(plugin, config.getString("lobby", "lobby"));
         plugin.getServer().getScheduler().runTaskTimer(plugin, () -> stations.look(builders.keySet()), LOOK_TICKS, LOOK_TICKS);
     }
@@ -144,6 +149,7 @@ public final class TutorialServer implements Listener {
     void edit(Player player) {
         if (builders.remove(player.getUniqueId()) == null) {
             builders.put(player.getUniqueId(), player.getName());
+            stations.look(builders.keySet());
             Texts.send(player, "tutorial.edit-on");
         } else {
             stations.editDone(player.getUniqueId());
@@ -153,17 +159,23 @@ public final class TutorialServer implements Listener {
     }
 
     private void remind(Player player) {
-        if (!savePlanned()) Texts.send(player, "tutorial.unsaved");
+        if (!savePlanned) Texts.send(player, "tutorial.unsaved");
     }
 
-    private boolean savePlanned() {
+    private void readPlan() {
         try {
             CleanCopies.Request planned = copies.request();
-            return planned != null && planned.action().equals(CleanCopies.Request.SAVE);
+            savePlanned = planned != null && planned.action().equals(CleanCopies.Request.SAVE);
         } catch (IOException unreadable) {
             plugin.getLogger().log(Level.WARNING, "What is planned for the restart could not be read", unreadable);
-            return true;
+            savePlanned = true;
         }
+    }
+
+    /** Repairs, saves of a station and the full reset need a reset that worked. Says so when there was none. */
+    boolean ready(CommandSender sender) {
+        if (!safe) Texts.send(sender, "tutorial.not-reset");
+        return safe;
     }
 
     StationKeeper stations() {
@@ -181,8 +193,7 @@ public final class TutorialServer implements Listener {
     }
 
     void reset(CommandSender sender) {
-        if (resets) fullReset.start(sender);
-        else Texts.send(sender, "tutorial.status-off");
+        fullReset.start(sender);
     }
 
     void cancelReset(CommandSender sender) {
@@ -205,6 +216,7 @@ public final class TutorialServer implements Listener {
         attempt(sender, () -> {
             if (copies.request() != null) {
                 copies.request(null);
+                readPlan();
                 plugin.getLogger().info(sender.getName() + " cancelled the planned save or undo");
                 Texts.send(sender, "tutorial.plan-cancelled");
                 return;
@@ -222,7 +234,8 @@ public final class TutorialServer implements Listener {
 
     private void plan(CommandSender sender, String action) throws IOException {
         if (!resets) throw new Refused("the daily reset is switched off, and only it saves or goes back");
-        copies.request(new CleanCopies.Request(action, copies.current(), sender.getName(), now()));
+        copies.plan(action, sender.getName(), now());
+        readPlan();
         plugin.getLogger().info(sender.getName() + " planned for the next restart: " + action);
     }
 

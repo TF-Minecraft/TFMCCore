@@ -24,11 +24,10 @@ final class Culprits {
     }
 
     /** The players who broke, placed or moved something in exactly these places in the last seconds. */
-    Set<String> of(Box box, Set<StationRepair.Spot> spots, int seconds) {
+    Set<String> of(World world, Box box, Set<StationRepair.Spot> spots, int seconds) {
         Set<String> names = new TreeSet<>();
         if (!(server.getPluginManager().getPlugin("CoreProtect") instanceof CoreProtect plugin)) return names;
         CoreProtectAPI api = plugin.getAPI();
-        World world = server.getWorld(MapData.WORLD);
         Location middle = new Location(world, (box.x0() + box.x1()) / 2, box.y0(), (box.z0() + box.z1()) / 2);
         int radius = Math.max(box.width(), box.depth()) / 2 + 1;
         List<String[]> blocks = api.performLookup(seconds, null, null, null, null, List.of(0, 1), radius, middle);

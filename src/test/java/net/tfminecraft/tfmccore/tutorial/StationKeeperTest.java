@@ -73,6 +73,7 @@ class StationKeeperTest {
     when(server.getPluginManager()).thenReturn(plugins);
     doAnswer(call -> online).when(server).getOnlinePlayers();
     when(world.getName()).thenReturn(MapData.WORLD);
+    when(server.getWorld(MapData.WORLD)).thenReturn(world);
     when(helper.getName()).thenReturn("Helper");
     installed("0.7.14");
     repairs(StationRepair.Damage.NONE);
@@ -131,11 +132,11 @@ class StationKeeperTest {
     walk(visitor, 100, 100);
     after(9);
     verify(repair, never()).repair(any(), any());
-    when(culprits.of(any(), any(), anyInt())).thenReturn(Set.of("Vandal"));
+    when(culprits.of(any(), any(), any(), anyInt())).thenReturn(Set.of("Vandal"));
     repairs(damage(2));
     after(1);
     verify(repair).repair(eq(forge), any());
-    verify(culprits).of(forge.borders(), Set.of(BROKEN), 19 * 60 + 1);
+    verify(culprits).of(world, forge.borders(), Set.of(BROKEN), 19 * 60 + 1);
     assertEquals(List.of("Station forge put back: 1 places, 2 left for the restart, changed by Vandal"), log);
     after(60);
     verify(repair, times(1)).repair(any(), any());
@@ -144,9 +145,12 @@ class StationKeeperTest {
     walk(visitor, 1, 1);
     after(0);
     walk(visitor, 100, 100);
-    when(culprits.of(any(), any(), anyInt())).thenReturn(Set.of("Another"));
+    when(culprits.of(any(), any(), any(), anyInt())).thenReturn(Set.of("Another"));
     after(10);
     assertTrue(goOn(forge).getAsBoolean());
+    savePlanned = true;
+    assertFalse(goOn(forge).getAsBoolean());
+    savePlanned = false;
     walk(visitor, 1, 1);
     assertFalse(goOn(forge).getAsBoolean());
     keeper.status(helper);
@@ -225,7 +229,7 @@ class StationKeeperTest {
   void aHelpersRepairDoesNotWaitForAnybody() {
     player(1, 1);
     repairs(damage(3));
-    when(culprits.of(any(), any(), anyInt())).thenThrow(new IllegalStateException("closed"));
+    when(culprits.of(any(), any(), any(), anyInt())).thenThrow(new IllegalStateException("closed"));
     keeper.fix(helper, List.of(forge));
     assertTrue(goOn(forge).getAsBoolean());
     assertEquals(List.of("Forge: 1 places put back, 3 wait for the restart.", DONE), said.only(helper));
@@ -253,7 +257,7 @@ class StationKeeperTest {
     player(1, 1);
     after(0);
     repairs(damage(4));
-    when(culprits.of(any(), any(), anyInt())).thenReturn(Set.of("Vandal"));
+    when(culprits.of(any(), any(), any(), anyInt())).thenReturn(Set.of("Vandal"));
     installed("0.8.0");
     keeper.status(helper);
     assertEquals(List.of("Needs a check: Forge, Cooking 0.7.13 > 0.8.0", "Needs a check: Farm, Cooking 0.7.13 > 0.8.0",
@@ -293,7 +297,7 @@ class StationKeeperTest {
   @Test
   void onlyPlayersWhoChangedExactlyThesePlacesAreNamed() {
     Culprits asked = new Culprits(server);
-    assertEquals(Set.of(), asked.of(forge.borders(), Set.of(BROKEN), 60));
+    assertEquals(Set.of(), asked.of(world, forge.borders(), Set.of(BROKEN), 60));
 
     CoreProtect coreProtect = mock(CoreProtect.class);
     CoreProtectAPI api = mock(CoreProtectAPI.class);
@@ -301,7 +305,7 @@ class StationKeeperTest {
     when(coreProtect.getAPI()).thenReturn(api);
     when(api.performLookup(anyInt(), any(), any(), any(), any(), any(), anyInt(), any())).thenReturn(null);
     when(api.containerLookup(any())).thenReturn(null);
-    assertEquals(Set.of(), asked.of(forge.borders(), Set.of(BROKEN), 60));
+    assertEquals(Set.of(), asked.of(world, forge.borders(), Set.of(BROKEN), 60));
 
     String[] one = {"1"}, two = {"2"}, three = {"3"};
     when(api.performLookup(eq(60), isNull(), isNull(), isNull(), isNull(), eq(List.of(0, 1)), eq(6), any())).thenReturn(List.of(one, two, three));
@@ -309,6 +313,6 @@ class StationKeeperTest {
     when(api.parseResult(one)).thenReturn(vandal);
     when(api.parseResult(two)).thenReturn(fire);
     when(api.parseResult(three)).thenReturn(near);
-    assertEquals(Set.of("Vandal"), asked.of(forge.borders(), Set.of(BROKEN), 60));
+    assertEquals(Set.of("Vandal"), asked.of(world, forge.borders(), Set.of(BROKEN), 60));
   }
 }
