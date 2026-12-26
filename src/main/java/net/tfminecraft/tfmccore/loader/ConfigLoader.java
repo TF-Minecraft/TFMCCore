@@ -13,6 +13,12 @@ import org.bukkit.configuration.file.YamlConfiguration;
 import net.tfminecraft.tfmccore.cache.Cache;
 
 public class ConfigLoader {
+    private final WeatherCycles weather = new WeatherCycles();
+
+    public WeatherCycles weather() {
+        return weather;
+    }
+
     public boolean loadConfig(File configFile) {
 		FileConfiguration config = new YamlConfiguration();
         try {
@@ -22,6 +28,12 @@ public class ConfigLoader {
             return false;
         }
 
+        try {
+            weather.configure(config);
+        } catch (IllegalArgumentException e) {
+            java.util.logging.Logger.getLogger("TFMCCore").warning(e.getMessage());
+            return false;
+        }
         Cache.blockedConsume.clear();
         Cache.blockedCrafts.clear();
 

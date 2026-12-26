@@ -304,7 +304,8 @@ class PluginLifecycleCoverageTest {
       verify(rig.coreCommand).setTabCompleter(rig.tabCompletion);
       verify(rig.silentCommand).setExecutor(any(SilentPermissionCommand.class));
       verify(rig.silentCommand).setTabCompleter(any(SilentPermissionCommand.class));
-      assertEquals(13, rig.listeners.size());
+      assertEquals(14, rig.listeners.size());
+      assertTrue(rig.listeners.contains(rig.configLoader.weather()));
       assertTrue(rig.listeners.stream().anyMatch(GuideHelpopListener.class::isInstance));
       assertFalse(rig.listeners.stream().anyMatch(GuideChatListener.class::isInstance));
       GuideSearch guideSearch = rig.guideSearches.constructed().getFirst();
@@ -856,6 +857,7 @@ class PluginLifecycleCoverageTest {
         doReturn(List.of(player)).when(server).getOnlinePlayers();
         when(player.isOnline()).thenReturn(true);
         when(configLoader.loadConfig(any())).thenReturn(true);
+        when(configLoader.weather()).thenReturn(new net.tfminecraft.tfmccore.loader.WeatherCycles());
         when(drops.load(any())).thenReturn(true);
         when(stations.load(any())).thenReturn(true);
         when(statsConfig.loadChecked(any())).thenReturn(true);
