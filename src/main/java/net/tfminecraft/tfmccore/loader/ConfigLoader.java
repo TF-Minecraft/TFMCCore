@@ -28,12 +28,6 @@ public class ConfigLoader {
             return false;
         }
 
-        try {
-            weather.configure(config);
-        } catch (IllegalArgumentException e) {
-            java.util.logging.Logger.getLogger("TFMCCore").warning(e.getMessage());
-            return false;
-        }
         Cache.blockedConsume.clear();
         Cache.blockedCrafts.clear();
 
@@ -73,6 +67,12 @@ public class ConfigLoader {
                     Bukkit.getLogger().info("[TFMCCore] could not convert "+s+" to a material");
                 }
             }
+        }
+        try {
+            weather.configure(config);
+        } catch (IllegalArgumentException e) {
+            java.util.logging.Logger.getLogger("TFMCCore").warning(e.getMessage());
+            return false;
         }
         return true;
 	}
