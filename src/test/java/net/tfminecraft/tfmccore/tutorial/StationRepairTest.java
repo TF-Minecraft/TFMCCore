@@ -271,6 +271,23 @@ class StationRepairTest {
   }
 
   @Test
+  void furnitureThatFallsApartIsNeitherPutBackNorSavedAgain() throws IOException {
+    Map<String, Object> chair = FakeCity.furniture("tfmc:chair", 14.5, 1.03, 11.5);
+    chair.put("Health", 0f); // the city has some: the server removes them soon after loading
+    Entity dying = city.stand(chair);
+    save();
+    int current = copies.current();
+    for (int i = 0; i < 2; i++) {
+      assertEquals(StationRepair.Damage.NONE, fix());
+      assertEquals(StationRepair.Damage.NONE, repair.save(station, "Builder", AT, 0).join());
+    }
+    dying.remove();
+    assertEquals(StationRepair.Damage.NONE, fix());
+    assertEquals(StationRepair.Damage.NONE, repair.save(station, "Builder", AT, 0).join());
+    assertEquals(current, copies.current());
+  }
+
+  @Test
   void whatAPluginOnlyShowsIsNotThere() {
     Entity shown = city.stand(FakeCity.furniture("tfmc:lamp", 14.5, 1.03, 11.5));
     when(shown.isPersistent()).thenReturn(false);

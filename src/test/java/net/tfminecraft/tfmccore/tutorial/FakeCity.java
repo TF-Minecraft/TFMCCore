@@ -58,7 +58,7 @@ final class FakeCity {
     when(server.getStructureManager()).thenReturn(structures);
     UnsafeValues unsafe = mock(UnsafeValues.class);
     when(server.getUnsafe()).thenReturn(unsafe);
-    when(unsafe.serializeEntity(any(), eq(io.papermc.paper.entity.EntitySerializationFlag.FORCE))).thenAnswer(call -> {
+    when(unsafe.serializeEntity(any())).thenAnswer(call -> {
       ByteArrayOutputStream bytes = new ByteArrayOutputStream();
       try (DataOutputStream out = new DataOutputStream(new GZIPOutputStream(bytes))) {
         Nbt.write(out, entities.get(call.<Entity>getArgument(0)));
@@ -159,6 +159,7 @@ final class FakeCity {
   Entity stand(Map<String, Object> data) {
     Entity entity = mock(Entity.class);
     when(entity.isPersistent()).thenReturn(true);
+    when(entity.isDead()).thenReturn(Rules.dead(data));
     Cells.Place at = Cells.Place.of(data);
     when(entity.getLocation()).thenReturn(new Location(world, at.x(), at.y(), at.z()));
     when(entity.getType()).thenReturn(EntityType.valueOf(data.get("id").toString().substring(10).toUpperCase(java.util.Locale.ROOT)));

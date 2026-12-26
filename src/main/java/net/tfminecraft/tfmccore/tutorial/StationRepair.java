@@ -41,8 +41,6 @@ import org.bukkit.structure.StructureManager;
 import org.bukkit.util.BlockVector;
 import org.bukkit.util.BoundingBox;
 
-import io.papermc.paper.entity.EntitySerializationFlag;
-
 /**
  * Compares a station with the clean copy, puts it back, or saves it, while people play. One station at a time and one
  * chunk after the other. Files are read and compared on the worker; the server thread only takes a picture of
@@ -201,10 +199,10 @@ final class StationRepair {
         chunk.getEntities(); // waits until they are loaded
         List<Living> around = new ArrayList<>();
         BoundingBox reach = new BoundingBox(part.x0(), part.y0(), part.z0(), part.x1() + 1, part.y1() + 1, part.z1() + 1).expand(HITBOX);
+        // Not what a plugin only shows, and not what is falling apart: the clean copy's side has neither
         for (Entity entity : world.getNearbyEntities(reach, entity -> CARRIES_ITSELF.contains(entity.getType())
-                && entity.isPersistent())) { // the others are only shown by a plugin, and never saved with the world
-            // Some old furniture stands there with no health left. It is real, but without FORCE the server refuses it as dead
-            byte[] data = plugin.getServer().getUnsafe().serializeEntity(entity, EntitySerializationFlag.FORCE);
+                && entity.isPersistent() && !entity.isDead())) {
+            byte[] data = plugin.getServer().getUnsafe().serializeEntity(entity);
             around.add(new Living(entity, Nbt.read(new DataInputStream(new GZIPInputStream(new ByteArrayInputStream(data))))));
         }
         return new Live(bytes.toByteArray(), around.stream().filter(living -> inside(part, living.data())).toList(), around);
