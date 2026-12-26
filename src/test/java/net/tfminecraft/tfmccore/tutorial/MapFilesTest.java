@@ -244,6 +244,13 @@ class MapFilesTest {
     judged(Rules.Verdict.PUT, "air", "stone");
     assertEquals(Rules.Verdict.SAME, Rules.verdict(cell("oak_leaves", Map.of("distance", "1"), Map.of()), cell("oak_leaves", Map.of("distance", "7"), Map.of())));
     assertEquals(Rules.Verdict.SAME, Rules.verdict(cell("hopper", Map.of(), Map.of("id", "a", "TransferCooldown", 1)), cell("hopper", Map.of(), Map.of("components", Map.of()))));
+    // a bow from an older save, in a barrel or a frame
+    Map<String, Object> older = bow(Map.of("hide_tooltip", (byte) 0, "hidden_components", List.of("lore"))), newer = bow(Map.of("hidden_components", List.of("lore")));
+    Map<String, Object> hidden = bow(Map.of("hide_tooltip", (byte) 1, "hidden_components", List.of("lore")));
+    assertEquals(Rules.Verdict.SAME, Rules.verdict(cell("barrel", Map.of(), Map.of("Items", List.of(older))), cell("barrel", Map.of(), Map.of("Items", List.of(newer)))));
+    assertNotEquals(Rules.Verdict.SAME, Rules.verdict(cell("barrel", Map.of(), Map.of("Items", List.of(older))), cell("barrel", Map.of(), Map.of("Items", List.of(hidden)))));
+    assertTrue(Rules.sameHanging(Map.of("Item", older), Map.of("Item", newer)));
+    assertFalse(Rules.sameHanging(Map.of("Item", older), Map.of("Item", hidden)));
     assertEquals(Rules.Verdict.PUT, Rules.verdict(cell("chest", Map.of(), Map.of("Items", List.of(1))), cell("chest", Map.of(), Map.of())));
   }
 
@@ -297,5 +304,9 @@ class MapFilesTest {
     assertEquals(2, log.size());
     assertTrue(log.getFirst().startsWith("tutorial.yml: station noplace is left out: place needs"), log.toString());
     assertEquals(List.of(), Station.all(new YamlConfiguration(), logger));
+  }
+
+  private static Map<String, Object> bow(Map<String, Object> tooltip) {
+    return Map.of("id", "minecraft:bow", "components", Map.of("minecraft:tooltip_display", tooltip));
   }
 }

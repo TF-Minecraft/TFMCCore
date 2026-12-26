@@ -52,10 +52,20 @@ final class Rules {
         return OWNED.matcher(cell.name()).matches();
     }
 
-    private static Map<String, Object> without(Map<String, Object> values, Set<String> names) {
+    private static Object without(Map<String, Object> values, Set<String> names) {
         Map<String, Object> rest = new LinkedHashMap<>(values);
         rest.keySet().removeAll(names);
-        rest.remove("components", Map.of()); // older saves don't have it
+        return plain(rest);
+    }
+
+    /** Old and new saves say the same in other words: nothing in a block, and a tooltip that is not hidden, may be left out. */
+    private static Object plain(Object value) {
+        if (value instanceof List<?> list) return list.stream().map(Rules::plain).toList();
+        if (!(value instanceof Map<?, ?>)) return value;
+        Map<String, Object> rest = new LinkedHashMap<>(Nbt.map(value));
+        rest.remove("components", Map.of());
+        rest.remove("hide_tooltip", (byte) 0);
+        rest.replaceAll((name, inner) -> plain(inner));
         return rest;
     }
 
@@ -81,6 +91,6 @@ final class Rules {
     }
 
     static boolean sameHanging(Map<String, Object> one, Map<String, Object> other) {
-        return HANGING.stream().allMatch(name -> Objects.equals(one.get(name), other.get(name)));
+        return HANGING.stream().allMatch(name -> Objects.equals(plain(one.get(name)), plain(other.get(name))));
     }
 }
