@@ -47,6 +47,8 @@ final class StationKeeper {
     private final Executor main;
     private final Clock clock;
     private final BooleanSupplier savePlanned;
+    /** Who is in edit mode now. */
+    private final Set<UUID> builders;
     private final Instant started;
     /** How long a station must be empty before it repairs itself. */
     private final Duration empty;
@@ -60,7 +62,7 @@ final class StationKeeper {
     private final Set<Station> busy = new HashSet<>();
 
     StationKeeper(Plugin plugin, List<Station> stations, StationRepair repair, Culprits culprits, Executor worker,
-            Executor main, Clock clock, BooleanSupplier savePlanned, Duration empty) {
+            Executor main, Clock clock, BooleanSupplier savePlanned, Set<UUID> builders, Duration empty) {
         this.plugin = plugin;
         this.stations = stations;
         this.repair = repair;
@@ -69,6 +71,7 @@ final class StationKeeper {
         this.main = main;
         this.clock = clock;
         this.savePlanned = savePlanned;
+        this.builders = builders;
         this.empty = empty;
         this.started = clock.instant();
     }
@@ -85,15 +88,14 @@ final class StationKeeper {
     }
 
     /** Call this every few seconds. */
-    void look(Set<UUID> builders) {
+    void look() {
         Instant now = clock.instant();
         for (Player player : plugin.getServer().getOnlinePlayers()) {
             Location at = player.getLocation();
             if (!at.getWorld().getName().equals(MapData.WORLD)) continue;
             for (Station station : stations) {
                 if (station.contains(at.getX(), at.getY(), at.getZ())) visited.put(station, now);
-                if (builders.contains(player.getUniqueId())
-                        && station.borders().grown(REACH).contains(at.getX(), at.getY(), at.getZ())) {
+                if (buildsAt(player, station)) {
                     edited.computeIfAbsent(station, near -> new HashSet<>()).add(player.getUniqueId());
                     built.add(station);
                 }
@@ -115,6 +117,12 @@ final class StationKeeper {
         edited.values().removeIf(Set::isEmpty);
     }
 
+    private boolean buildsAt(Player player, Station station) {
+        Location at = player.getLocation();
+        return builders.contains(player.getUniqueId()) && at.getWorld().getName().equals(MapData.WORLD)
+                && station.borders().grown(REACH).contains(at.getX(), at.getY(), at.getZ());
+    }
+
     private boolean nobodyIn(Station station) {
         return plugin.getServer().getOnlinePlayers().stream().map(Player::getLocation).noneMatch(at ->
                 at.getWorld().getName().equals(MapData.WORLD) && station.contains(at.getX(), at.getY(), at.getZ()));
@@ -122,7 +130,8 @@ final class StationKeeper {
 
     /** What a builder made must not be taken away while they are there, or before the planned save took it. */
     private boolean mayRepair(Station station, boolean alone) {
-        if (edited.containsKey(station)) return false;
+        if (edited.containsKey(station)
+                || plugin.getServer().getOnlinePlayers().stream().anyMatch(player -> buildsAt(player, station))) return false;
         return savePlanned.getAsBoolean() ? !alone && !built.contains(station) : !alone || nobodyIn(station);
     }
 

@@ -131,9 +131,9 @@ public final class TutorialServer implements Listener {
         safe = report != null && report.version() > 0;
         stations = new StationKeeper(plugin, safe ? Station.all(config, plugin.getLogger()) : List.of(),
                 new StationRepair(plugin, copies, worker, main), new Culprits(plugin.getServer()), worker, main, clock,
-                () -> savePlanned, Duration.ofMinutes(config.getInt("repair-after-minutes", 10)));
+                () -> savePlanned, builders.keySet(), Duration.ofMinutes(config.getInt("repair-after-minutes", 10)));
         fullReset = new FullReset(plugin, config.getString("lobby", "lobby"));
-        plugin.getServer().getScheduler().runTaskTimer(plugin, () -> stations.look(builders.keySet()), LOOK_TICKS, LOOK_TICKS);
+        plugin.getServer().getScheduler().runTaskTimer(plugin, stations::look, LOOK_TICKS, LOOK_TICKS);
     }
 
     @EventHandler
@@ -149,7 +149,7 @@ public final class TutorialServer implements Listener {
     void edit(Player player) {
         if (builders.remove(player.getUniqueId()) == null) {
             builders.put(player.getUniqueId(), player.getName());
-            stations.look(builders.keySet());
+            stations.look();
             Texts.send(player, "tutorial.edit-on");
         } else {
             stations.editDone(player.getUniqueId());
@@ -175,7 +175,6 @@ public final class TutorialServer implements Listener {
     /** Repairs, saves of a station and the full reset need a reset that worked. Says so when there was none. */
     boolean ready(CommandSender sender) {
         if (!safe) Texts.send(sender, "tutorial.not-reset");
-        else stations.look(builders.keySet()); // where the builders are now, not some seconds ago
         return safe;
     }
 

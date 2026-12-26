@@ -260,13 +260,21 @@ class StationRepairTest {
   @Test
   void whatIsPlannedForTheRestartIsNotForgotten() throws IOException {
     int current = copies.current();
-    city.set(10, 0, 10, "gold_block");
-    for (String action : List.of("save", "undo")) {
+    for (String action : List.of("save", "undo", "save", "undo")) {
       copies.plan(action, "Other", AT);
       String reason = TutorialServer.reason(assertThrows(CompletionException.class, repair.save(station, "Builder", AT, 0)::join));
       assertTrue(reason.startsWith(action.equals("save") ? "the whole map is saved" : "going back"), reason);
       assertEquals(new CleanCopies.Request(action, current, "Other", AT), copies.request());
       assertEquals(current, copies.current());
+      city.set(10, 0, 10, "gold_block"); // the first two times nothing had changed
     }
+  }
+
+  @Test
+  void whatAPluginOnlyShowsIsNotThere() {
+    Entity shown = city.stand(FakeCity.furniture("tfmc:lamp", 14.5, 1.03, 11.5));
+    when(shown.isPersistent()).thenReturn(false);
+    assertEquals(StationRepair.Damage.NONE, fix());
+    assertEquals(StationRepair.Damage.NONE, repair.save(station, "Builder", AT, 0).join());
   }
 }

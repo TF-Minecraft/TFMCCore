@@ -197,7 +197,7 @@ final class CleanCopies {
     }
 
     /** What is planned was asked for the version in use, and would be forgotten with another one. */
-    private void nothingPlanned() throws IOException {
+    void nothingPlanned() throws IOException {
         Request planned = request();
         if (planned == null) return;
         throw new Refused(planned.action().equals(Request.SAVE) ? "the whole map is saved at the next restart, this station too"

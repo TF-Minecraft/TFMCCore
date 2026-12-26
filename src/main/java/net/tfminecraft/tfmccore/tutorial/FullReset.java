@@ -1,6 +1,8 @@
 package net.tfminecraft.tfmccore.tutorial;
 
+import java.util.HashSet;
 import java.util.Set;
+import java.util.UUID;
 
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
@@ -24,6 +26,8 @@ final class FullReset {
     private final String lobby;
     private BukkitTask running;
     private int left;
+    /** Who was sent to the Lobby already. */
+    private final Set<UUID> sent = new HashSet<>();
 
     FullReset(Plugin plugin, String lobby) {
         this.plugin = plugin;
@@ -55,12 +59,14 @@ final class FullReset {
     private void second() {
         left--;
         if (SAID.contains(left)) everyone("tutorial.reset-in", "seconds", left);
-        if (left == 0) plugin.getServer().getOnlinePlayers().forEach(this::toLobby);
+        // also who joins in the last seconds
+        if (left <= 0) plugin.getServer().getOnlinePlayers().forEach(this::toLobby);
         // AMP starts the server again when it stops by itself
         if (left == -MOVING) plugin.getServer().shutdown();
     }
 
     private void toLobby(Player player) {
+        if (!sent.add(player.getUniqueId())) return;
         ByteArrayDataOutput connect = ByteStreams.newDataOutput();
         connect.writeUTF("Connect");
         connect.writeUTF(lobby);

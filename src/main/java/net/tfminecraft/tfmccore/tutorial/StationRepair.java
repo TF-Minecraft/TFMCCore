@@ -199,7 +199,8 @@ final class StationRepair {
         chunk.getEntities(); // waits until they are loaded
         List<Living> around = new ArrayList<>();
         BoundingBox reach = new BoundingBox(part.x0(), part.y0(), part.z0(), part.x1() + 1, part.y1() + 1, part.z1() + 1).expand(HITBOX);
-        for (Entity entity : world.getNearbyEntities(reach, entity -> CARRIES_ITSELF.contains(entity.getType()))) {
+        for (Entity entity : world.getNearbyEntities(reach, entity -> CARRIES_ITSELF.contains(entity.getType())
+                && entity.isPersistent())) { // the others are only shown by a plugin
             byte[] data = plugin.getServer().getUnsafe().serializeEntity(entity);
             around.add(new Living(entity, Nbt.read(new DataInputStream(new GZIPInputStream(new ByteArrayInputStream(data))))));
         }
@@ -334,6 +335,7 @@ final class StationRepair {
                         CompletableFuture::completedFuture).thenApply(before::and));
             }
             return all.thenCompose(taken -> work(() -> {
+                copies.nothingPlanned();
                 if (!changes.isEmpty()) copies.change(changes, by, at, spare);
                 return taken;
             }, worker));

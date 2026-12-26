@@ -419,6 +419,8 @@ class TutorialServerTest {
   void theStationsAreLookedAtEveryFewSeconds() throws Exception {
     TutorialServer on = withStation(new ArrayList<>());
     doReturn(List.of(player)).when(server).getOnlinePlayers();
+    Location forge = new Location(player.getLocation().getWorld(), 11, 1, 11);
+    when(player.getLocation()).thenReturn(forge);
     says(on, "tutorial edit");
     ArgumentCaptor<Runnable> look = ArgumentCaptor.forClass(Runnable.class);
     verify(scheduler).runTaskTimer(eq(plugin), look.capture(), eq(100L), eq(100L));
@@ -428,7 +430,6 @@ class TutorialServerTest {
     assertFalse(says(on, "tutorial status").contains("Left alone for builders: Forge"));
 
     // a builder who just came is seen before the next look
-    Location forge = new Location(player.getLocation().getWorld(), 11, 1, 11);
     Location away = new Location(forge.getWorld(), 500, 1, 500);
     when(player.getLocation()).thenReturn(away);
     says(on, "tutorial edit");

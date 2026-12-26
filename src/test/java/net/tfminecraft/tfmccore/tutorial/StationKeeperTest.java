@@ -59,6 +59,8 @@ class StationKeeperTest {
     return new Station(id, name, "", List.of(), borders, List.of(), Map.of("Cooking", "0.7.13"));
   }
 
+  private final Set<UUID> building = new java.util.HashSet<>();
+
   @BeforeEach
   void setUp() {
     Logger logger = Logger.getAnonymousLogger();
@@ -81,7 +83,7 @@ class StationKeeperTest {
     when(clock.instant()).thenAnswer(call -> now);
     when(clock.getZone()).thenReturn(ZoneOffset.UTC);
     keeper = new StationKeeper(plugin, List.of(forge, farm), repair, culprits, Runnable::run, Runnable::run, clock,
-        () -> savePlanned, Duration.ofMinutes(10));
+        () -> savePlanned, building, Duration.ofMinutes(10));
   }
 
   private void installed(String version) {
@@ -115,7 +117,9 @@ class StationKeeperTest {
 
   private void after(int minutes, Player... builders) {
     now = now.plus(Duration.ofMinutes(minutes));
-    keeper.look(Set.copyOf(java.util.Arrays.stream(builders).map(Player::getUniqueId).toList()));
+    building.clear();
+    for (Player builder : builders) building.add(builder.getUniqueId());
+    keeper.look();
   }
 
   private BooleanSupplier goOn(Station station) {
@@ -235,6 +239,8 @@ class StationKeeperTest {
     verify(repair).repair(eq(forge), any());
     assertTrue(goOn(forge).getAsBoolean());
     walk(builder, 1, 1);
+    building.add(builder.getUniqueId());
+    assertFalse(goOn(forge).getAsBoolean()); // at once, not at the next look
     after(0, builder);
     assertFalse(goOn(forge).getAsBoolean());
   }

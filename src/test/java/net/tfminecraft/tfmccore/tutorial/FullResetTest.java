@@ -73,10 +73,14 @@ class FullResetTest {
     reset.start(player);
     assertEquals(List.of("There is no reset to cancel.",
         "The reset already starts in 0 seconds. /tutorial reset cancel stops it."), said.only(player));
+    Player late = mock(Player.class);
+    when(late.getUniqueId()).thenReturn(java.util.UUID.randomUUID());
+    doReturn(List.of(player, late)).when(server).getOnlinePlayers();
     run(second, 2);
     verify(server, never()).shutdown();
     run(second, 5);
     verify(server, times(1)).shutdown();
+    for (Player each : List.of(player, late)) verify(each, times(1)).sendPluginMessage(any(), any(), any());
   }
 
   @Test

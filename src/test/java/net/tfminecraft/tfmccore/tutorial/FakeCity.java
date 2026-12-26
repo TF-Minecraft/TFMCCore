@@ -158,6 +158,7 @@ final class FakeCity {
 
   Entity stand(Map<String, Object> data) {
     Entity entity = mock(Entity.class);
+    when(entity.isPersistent()).thenReturn(true);
     Cells.Place at = Cells.Place.of(data);
     when(entity.getLocation()).thenReturn(new Location(world, at.x(), at.y(), at.z()));
     when(entity.getType()).thenReturn(EntityType.valueOf(data.get("id").toString().substring(10).toUpperCase(java.util.Locale.ROOT)));
