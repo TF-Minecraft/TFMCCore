@@ -37,7 +37,7 @@ final class StationKeeper {
     private static final int REACH = 8;
     private static final Pattern FEATURE = Pattern.compile("\\d+\\.\\d+");
 
-    private record PutBack(int count, int left, Set<String> names, LocalTime at) {}
+    private record PutBack(int count, int left, Set<String> names, LocalTime at, boolean stopped) {}
 
     private final Plugin plugin;
     private final List<Station> stations;
@@ -132,19 +132,20 @@ final class StationKeeper {
         busy.add(station);
         World world = plugin.getServer().getWorld(MapData.WORLD);
         return repair.repair(station, () -> mayRepair(station, alone))
-                .thenApplyAsync(damage -> new PutBack(damage.changed().size(), damage.left(), who(world, station, damage), LocalTime.now(clock)), worker)
+                .thenApplyAsync(damage -> new PutBack(damage.changed().size(), damage.left(), who(world, station, damage),
+                        LocalTime.now(clock), damage.stopped()), worker)
                 .whenCompleteAsync((done, failed) -> {
                     busy.remove(station);
                     if (failed != null) {
                         plugin.getLogger().log(Level.WARNING, "Station " + station.id() + " could not be put back", failed);
                         return;
                     }
-                    if (seen != null) visited.remove(station, seen); // unless somebody came in meanwhile
+                    if (seen != null && !done.stopped()) visited.remove(station, seen); // unless somebody came in meanwhile
                     if (done.count() == 0) return;
                     putBack.merge(station, done, (before, now) -> {
                         Set<String> names = new TreeSet<>(before.names());
                         names.addAll(now.names());
-                        return new PutBack(before.count() + now.count(), now.left(), names, now.at());
+                        return new PutBack(before.count() + now.count(), now.left(), names, now.at(), now.stopped());
                     });
                     plugin.getLogger().info("Station " + station.id() + " put back: " + done.count() + " places, " + done.left()
                             + " left for the restart, changed by " + names(done.names()));

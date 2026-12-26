@@ -175,6 +175,7 @@ public final class TutorialServer implements Listener {
     /** Repairs, saves of a station and the full reset need a reset that worked. Says so when there was none. */
     boolean ready(CommandSender sender) {
         if (!safe) Texts.send(sender, "tutorial.not-reset");
+        else stations.look(builders.keySet()); // where the builders are now, not some seconds ago
         return safe;
     }
 

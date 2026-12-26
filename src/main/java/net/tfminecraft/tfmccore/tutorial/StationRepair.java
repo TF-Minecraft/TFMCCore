@@ -231,7 +231,9 @@ final class StationRepair {
                 leftEntities++;
                 continue;
             }
-            for (Living living : now.entities()) if (samePlace(clean, living.data())) wrong.add(living.entity());
+            for (Living living : now.entities()) {
+                if (samePlace(clean, living.data()) && Rules.comesBack(living.data())) wrong.add(living.entity());
+            }
             entities.add(clean);
         }
         Set<Spot> changed = new HashSet<>();

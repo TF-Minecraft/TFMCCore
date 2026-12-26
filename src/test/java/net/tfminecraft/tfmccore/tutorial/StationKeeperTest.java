@@ -178,6 +178,20 @@ class StationKeeperTest {
   }
 
   @Test
+  void aStoppedRepairGoesOnLater() {
+    player(1, 1);
+    after(0);
+    walk(online.getFirst(), 100, 100);
+    repairs(new StationRepair.Damage(Set.of(BROKEN), 0, true));
+    after(10);
+    verify(repair, times(1)).repair(any(), any());
+    repairs(damage(0));
+    after(0);
+    after(0);
+    verify(repair, times(2)).repair(any(), any());
+  }
+
+  @Test
   void aFailedRepairIsNotTriedEveryFewSeconds() {
     Player visitor = player(1, 1);
     after(0);

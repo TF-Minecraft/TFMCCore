@@ -114,6 +114,17 @@ class StationRepairTest {
   }
 
   @Test
+  void anArmourStandWhereFurnitureStoodStays() {
+    Entity table = standing("tfmc:table");
+    var place = city.entities.get(table);
+    table.remove();
+    Entity own = city.stand(new HashMap<>(Map.of("id", place.get("id"), "Pos", place.get("Pos"))));
+    assertEquals(Set.of(spot(12, 1, 11)), fix().changed());
+    assertTrue(city.entities.containsKey(own));
+    assertNotNull(standing("tfmc:table"));
+  }
+
+  @Test
   void whatAPluginMayKnowIsLeftForTheRestart() {
     for (Entity entity : List.copyOf(city.entities.keySet())) entity.remove();
     city.set(12, 1, 11, "air");

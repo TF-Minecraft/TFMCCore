@@ -426,6 +426,15 @@ class TutorialServerTest {
     assertTrue(says(on, "tutorial status").contains("Left alone for builders: Forge"));
     says(on, "tutorial edit");
     assertFalse(says(on, "tutorial status").contains("Left alone for builders: Forge"));
+
+    // a builder who just came is seen before the next look
+    Location forge = new Location(player.getLocation().getWorld(), 11, 1, 11);
+    Location away = new Location(forge.getWorld(), 500, 1, 500);
+    when(player.getLocation()).thenReturn(away);
+    says(on, "tutorial edit");
+    when(player.getLocation()).thenReturn(forge);
+    assertEquals(List.of("Forge is left alone, a builder works there or waits for the save at the restart.", "The repair is done."),
+        says(on, "tutorial fix forge"));
   }
 
   @Test
