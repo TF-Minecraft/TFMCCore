@@ -35,6 +35,16 @@ the worlds load. Characters, inventories, bans, configs and jars are never touch
 ```yaml
 enabled: true      # /tutorial and everything below
 daily-reset: true  # the reset at every start
+repair-after-minutes: 10  # how long a station must be empty before it repairs itself
+lobby: lobby       # the server on the proxy that /tutorial reset sends everyone to
+stations:
+  forging:
+    name: Forging
+    area: Harbour
+    place: [140.5, 24, 405.5, 0, 0]  # where visitors arrive: x, y, z, yaw, pitch
+    borders: 134 21 400 147 28 416   # lower corner, then upper corner
+    leave: ["135 21 401 136 22 402"] # parts that only the restart puts back
+    checked: {AdvancedCrafting: "2.11.0"} # what the station teaches, and the version its signs were last checked against
 ```
 
 Without that file nothing runs and nothing is registered. Five locks must all hold, or nothing is touched and one error is
@@ -48,10 +58,33 @@ On a server with `TFMC_Map` it never stops anything.
 
 | Command | Permission | What it does |
 | --- | --- | --- |
-| `/tutorial status` | `tfmccore.tutorial.status` | Last reset, clean copy in use, what is planned, who is building |
-| `/tutorial edit` | `tfmccore.tutorial.edit` | Edit mode: reminds you to save |
+| `/tutorial status` | `tfmccore.tutorial.status` | Last reset, clean copy in use, what is planned, who is building, damaged stations and who changed them, stations to check after a plugin update |
+| `/tutorial fix <station>`, `here`, `all` | `tfmccore.tutorial.fix` | Puts stations back from the clean copy now |
+| `/tutorial edit` | `tfmccore.tutorial.edit` | Edit mode: stations near you are left alone, and you are reminded to save |
+| `/tutorial save <station>` | `tfmccore.tutorial.save` | Makes the station as it stands part of the clean copy at once |
 | `/tutorial save all` | `tfmccore.tutorial.save` | Makes the map a new clean copy at the next start, before the reset |
 | `/tutorial undo` | `tfmccore.tutorial.save` | Cancels what is planned, or goes back one clean copy at the next start |
+| `/tutorial reset`, `reset cancel` | `tfmccore.tutorial.save` | A minute's notice, everyone to the Lobby, then a stop. The host starts the server again, and the start puts everything back |
+
+### Stations that repair themselves
+
+A station somebody was in is compared with the clean copy once it has been empty for ten minutes, and put back where it
+differs, a few blocks per tick. Coming in stops that; `/tutorial fix` does it while people stand there. Both leave a station
+alone while somebody builds near it in edit mode. While `save all` is planned nothing repairs itself, so that no new building is lost, and
+`save <station>` is refused because the restart saves everything. Stations are switched off when the last start did not put the
+map back, for example because one of the locks failed.
+
+Only what no plugin keeps a record of is put back: blocks, the contents and texts of saved chests and signs, item frames,
+paintings and ItemsAdder furniture. The restart does the rest, because it puts the plugins' data back too:
+
+- ItemsAdder blocks and invisible hitboxes without their furniture, note blocks, crops and farmland, lights, spawners and end portal frames
+- chests, barrels, furnaces, signs, doors, lecterns, jukeboxes, anvils, smithing tables and the like that a player placed
+- what is inside cauldrons, lecterns and jukeboxes
+- armour stands, displays, animals and InteractibleFurniture
+- the `leave` parts of a station
+
+`save <station>` skips the same plugin blocks and says how many; use `save all` for those. Names in the status and the log come
+from CoreProtect, when it is installed.
 
 ## Documentation
 

@@ -5,12 +5,17 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.Executor;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.locks.LockSupport;
 import java.util.function.IntConsumer;
 import java.util.logging.Level;
@@ -28,12 +33,14 @@ import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
 import net.tfminecraft.tfmccore.Texts;
 
 /**
- * What TFMCCore does only on the Tutorial server: the daily reset and {@code /tutorial}. It is switched on by
+ * What TFMCCore does only on the Tutorial server: the daily reset, stations that repair themselves and
+ * {@code /tutorial}. It is switched on by
  * {@code tutorial.yml}, which no other server has. Without that file nothing here runs and nothing is registered.
  */
 public final class TutorialServer implements Listener {
     static final String CONFIG = "tutorial.yml";
     private static final long SPARE = 5L << 30;
+    private static final long LOOK_TICKS = 100;
 
     private final JavaPlugin plugin;
     private final CleanCopies copies;
@@ -42,10 +49,19 @@ public final class TutorialServer implements Listener {
     private final Clock clock;
     private final Map<UUID, String> builders = new LinkedHashMap<>();
     private final Set<UUID> visitors = new HashSet<>();
+    private final YamlConfiguration config;
+    private final ExecutorService worker = Executors.newSingleThreadExecutor(
+            work -> Thread.ofPlatform().daemon().name("TFMCCore tutorial").unstarted(work));
+    private StationKeeper stations;
+    private FullReset fullReset;
+    private boolean safe;
+    private boolean savePlanned;
 
-    TutorialServer(JavaPlugin plugin, CleanCopies copies, boolean resets, DailyReset.Report report, Clock clock) {
+    TutorialServer(JavaPlugin plugin, CleanCopies copies, YamlConfiguration config, boolean resets,
+            DailyReset.Report report, Clock clock) {
         this.plugin = plugin;
         this.copies = copies;
+        this.config = config;
         this.resets = resets;
         this.report = report;
         this.clock = clock;
@@ -74,7 +90,7 @@ public final class TutorialServer implements Listener {
             boolean resets = enabled && config.getBoolean("daily-reset");
             DailyReset.Report report = reset.run(resets, !plugin.getServer().getWorlds().isEmpty());
             if (report != null) log(plugin, report);
-            return enabled ? new TutorialServer(plugin, reset.copies, resets, report, clock) : null;
+            return enabled ? new TutorialServer(plugin, reset.copies, config, resets, report, clock) : null;
         } catch (DailyReset.MixedFiles mixed) {
             plugin.getLogger().log(Level.SEVERE, "The server stops now, so nobody plays on a broken map. Free the disk or fix"
                     + " the cause, then start again: the start puts the old files back first.", mixed);
@@ -101,10 +117,23 @@ public final class TutorialServer implements Listener {
 
     /** Call this from {@code onEnable}. */
     public void enable() {
+        startStations();
         TutorialCommand command = new TutorialCommand(this);
         plugin.getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS,
                 event -> event.registrar().register(command.build(), TutorialCommand.DESCRIPTION));
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
+    }
+
+    void startStations() {
+        Executor main = work -> plugin.getServer().getScheduler().runTask(plugin, work);
+        readPlan();
+        // Where a lock of the reset does not hold, this may not be Tutorial's map or its clean copy
+        safe = report != null && report.version() > 0;
+        stations = new StationKeeper(plugin, safe ? Station.all(config, plugin.getLogger()) : List.of(),
+                new StationRepair(plugin, copies, worker, main), new Culprits(plugin.getServer()), worker, main, clock,
+                () -> savePlanned, builders.keySet(), Duration.ofMinutes(config.getInt("repair-after-minutes", 10)));
+        fullReset = new FullReset(plugin, config.getString("lobby", "lobby"));
+        plugin.getServer().getScheduler().runTaskTimer(plugin, stations::look, LOOK_TICKS, LOOK_TICKS);
     }
 
     @EventHandler
@@ -120,18 +149,55 @@ public final class TutorialServer implements Listener {
     void edit(Player player) {
         if (builders.remove(player.getUniqueId()) == null) {
             builders.put(player.getUniqueId(), player.getName());
+            stations.look();
             Texts.send(player, "tutorial.edit-on");
         } else {
+            stations.editDone(player.getUniqueId());
             Texts.send(player, "tutorial.edit-off");
             remind(player);
         }
     }
 
     private void remind(Player player) {
-        attempt(player, () -> {
+        if (!savePlanned) Texts.send(player, "tutorial.unsaved");
+    }
+
+    private void readPlan() {
+        try {
             CleanCopies.Request planned = copies.request();
-            if (planned == null || !planned.action().equals(CleanCopies.Request.SAVE)) Texts.send(player, "tutorial.unsaved");
-        });
+            savePlanned = planned != null && planned.action().equals(CleanCopies.Request.SAVE);
+        } catch (IOException | RuntimeException unreadable) {
+            plugin.getLogger().log(Level.WARNING, "What is planned for the restart could not be read", unreadable);
+            savePlanned = true;
+        }
+    }
+
+    /** Repairs, saves of a station and the full reset need a reset that worked. Says so when there was none. */
+    boolean ready(CommandSender sender) {
+        if (!safe) Texts.send(sender, "tutorial.not-reset");
+        return safe;
+    }
+
+    StationKeeper stations() {
+        return stations;
+    }
+
+    void fixHere(Player player) {
+        Station here = stations.at(player.getLocation());
+        if (here == null) Texts.send(player, "tutorial.no-station");
+        else stations.fix(player, List.of(here));
+    }
+
+    void saveStation(CommandSender sender, Station station) {
+        stations.save(sender, station, now(), SPARE);
+    }
+
+    void reset(CommandSender sender) {
+        fullReset.start(sender);
+    }
+
+    void cancelReset(CommandSender sender) {
+        fullReset.cancel(sender);
     }
 
     void save(CommandSender sender, boolean confirmed) {
@@ -149,7 +215,11 @@ public final class TutorialServer implements Listener {
     void undo(CommandSender sender) {
         attempt(sender, () -> {
             if (copies.request() != null) {
-                copies.request(null);
+                try {
+                    copies.request(null);
+                } finally {
+                    readPlan(); // it may be gone even if this failed
+                }
                 plugin.getLogger().info(sender.getName() + " cancelled the planned save or undo");
                 Texts.send(sender, "tutorial.plan-cancelled");
                 return;
@@ -167,7 +237,11 @@ public final class TutorialServer implements Listener {
 
     private void plan(CommandSender sender, String action) throws IOException {
         if (!resets) throw new Refused("the daily reset is switched off, and only it saves or goes back");
-        copies.request(new CleanCopies.Request(action, copies.current(), sender.getName(), now()));
+        try {
+            copies.plan(action, sender.getName(), now());
+        } finally {
+            readPlan(); // it may be planned even if this failed
+        }
         plugin.getLogger().info(sender.getName() + " planned for the next restart: " + action);
     }
 
@@ -196,6 +270,7 @@ public final class TutorialServer implements Listener {
             if (!builders.isEmpty()) {
                 Texts.send(sender, "tutorial.status-builders", "players", String.join(", ", builders.values()));
             }
+            stations.status(sender);
         });
     }
 
@@ -210,6 +285,13 @@ public final class TutorialServer implements Listener {
             plugin.getLogger().log(Level.WARNING, "/tutorial failed", failed);
             Texts.send(sender, "tutorial.failed", "reason", failed.getMessage());
         }
+    }
+
+    /** What went wrong at the bottom of it, for the one who asked. */
+    static String reason(Throwable failed) {
+        Throwable cause = failed;
+        while (cause.getCause() != null) cause = cause.getCause();
+        return cause.getMessage() == null ? cause.toString() : cause.getMessage();
     }
 
     private String now() {

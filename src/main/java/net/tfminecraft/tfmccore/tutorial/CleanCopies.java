@@ -49,6 +49,7 @@ final class CleanCopies {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
     private final Path folder;
+    private Version used;
 
     CleanCopies(Path folder) {
         this.folder = folder;
@@ -76,6 +77,11 @@ final class CleanCopies {
     Request request() throws IOException {
         Path file = folder.resolve("request.json");
         return Files.exists(file) ? read(file, Request.class) : null;
+    }
+
+    /** Plans this for the version in use. A station that is being saved can't change the version meanwhile. */
+    synchronized void plan(String action, String by, String at) throws IOException {
+        request(new Request(action, current(), by, at));
     }
 
     /** Plans what happens at the next reset; null forgets it. */
@@ -136,10 +142,7 @@ final class CleanCopies {
         int before = current();
         Version old = before == 0 ? null : version(before);
         if (old != null && files.equals(old.files())) return old;
-        int number = before + 1;
-        while (Files.exists(folder.resolve("versions/" + number + ".json"))) number++;
-        Version next = new Version(FORMAT, number, before, MapData.WORLD, worldId, at, by,
-                MapData.FOLDERS, MapData.ABSENT, files);
+        Version next = next(before, worldId, by, at, files);
         long needed = 0;
         for (Entry entry : new HashSet<>(files.values())) if (!Files.exists(object(entry.sha256()))) needed += entry.size();
         needSpace(needed, spare);
@@ -150,9 +153,66 @@ final class CleanCopies {
         for (Entry entry : files.values()) syncFolder(object(entry.sha256()).getParent());
         syncFolder(folder.resolve("objects"));
         check(next, worldId);
-        write(folder.resolve("versions/" + number + ".json"), GSON.toJson(next));
-        use(number);
+        add(next);
         return next;
+    }
+
+    /** A file of the version in use, or null. Only for the worker. */
+    Path file(String name) throws IOException {
+        int current = current();
+        if (used == null || used.version() != current) used = version(current);
+        Entry entry = used.files().get(name);
+        return entry == null ? null : object(entry.sha256());
+    }
+
+    /**
+     * Makes a new version that differs only in some chunks of some map files, and uses it. Nothing is read from the
+     * running world's files, so this is safe while the server runs.
+     *
+     * @param changes per map file the chunks to replace, by their place in it
+     */
+    Version change(Map<String, Map<Integer, Map<String, Object>>> changes, String by, String at, long spare) throws IOException {
+        nothingPlanned();
+        Version old = version(current());
+        SortedMap<String, Entry> files = new TreeMap<>(old.files());
+        for (var change : changes.entrySet()) {
+            Path from = file(change.getKey());
+            needSpace(from == null ? 0 : 2 * Files.size(from), spare);
+            Path made = folder.resolve("changed.part");
+            RegionFiles.replace(from, made, change.getValue());
+            Entry entry = new Entry(Files.size(made), sha256(made));
+            Path object = object(entry.sha256());
+            if (!Files.exists(object)) copy(made, object, entry.sha256());
+            syncFolder(object.getParent());
+            files.put(change.getKey(), entry);
+            Files.delete(made);
+        }
+        syncFolder(folder.resolve("objects"));
+        synchronized (this) {
+            nothingPlanned();
+            Version next = next(old.version(), old.worldId(), by, at, files);
+            add(next);
+            return next;
+        }
+    }
+
+    /** What is planned was asked for the version in use, and would be forgotten with another one. */
+    void nothingPlanned() throws IOException {
+        Request planned = request();
+        if (planned == null) return;
+        throw new Refused(planned.action().equals(Request.SAVE) ? "the whole map is saved at the next restart, this station too"
+                : "going back to the clean copy before this one is planned; cancel that first");
+    }
+
+    private Version next(int before, String worldId, String by, String at, SortedMap<String, Entry> files) {
+        int number = before + 1;
+        while (Files.exists(folder.resolve("versions/" + number + ".json"))) number++;
+        return new Version(FORMAT, number, before, MapData.WORLD, worldId, at, by, MapData.FOLDERS, MapData.ABSENT, files);
+    }
+
+    private void add(Version version) throws IOException {
+        write(folder.resolve("versions/" + version.version() + ".json"), GSON.toJson(version));
+        use(version.version());
     }
 
     void needSpace(long bytes, long spare) throws IOException {

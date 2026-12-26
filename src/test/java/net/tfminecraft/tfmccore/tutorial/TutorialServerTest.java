@@ -6,6 +6,7 @@ import static org.mockito.Mockito.*;
 
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import com.mojang.brigadier.suggestion.Suggestion;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
 import io.papermc.paper.command.brigadier.Commands;
 import io.papermc.paper.plugin.lifecycle.event.LifecycleEventManager;
@@ -28,6 +29,7 @@ import java.util.logging.Handler;
 import java.util.logging.LogRecord;
 import java.util.logging.Logger;
 import net.tfminecraft.tfmccore.testsupport.Said;
+import org.bukkit.Location;
 import org.bukkit.Server;
 import org.bukkit.World;
 import org.bukkit.command.CommandSender;
@@ -37,6 +39,8 @@ import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.PluginManager;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.plugin.messaging.Messenger;
+import org.bukkit.scheduler.BukkitScheduler;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledOnOs;
@@ -57,7 +61,9 @@ class TutorialServerTest {
   private final List<String> log = new ArrayList<>();
   private final List<Integer> halted = new ArrayList<>();
   private final Player player = mock(Player.class);
-  private final Set<String> permissions = new HashSet<>(Set.of(TutorialCommand.EDIT, TutorialCommand.SAVE, TutorialCommand.STATUS));
+  private final BukkitScheduler scheduler = mock(BukkitScheduler.class);
+  private final Set<String> permissions =
+      new HashSet<>(Set.of(TutorialCommand.EDIT, TutorialCommand.FIX, TutorialCommand.SAVE, TutorialCommand.STATUS));
   private FakeTutorial tutorial;
 
   @BeforeEach
@@ -74,13 +80,17 @@ class TutorialServerTest {
     when(plugin.getServer()).thenReturn(server);
     when(plugin.getDataFolder()).thenReturn(tutorial.server.resolve("plugins/TFMCCore").toFile());
     when(server.getWorldContainer()).thenReturn(tutorial.server.toFile());
+    when(server.getMessenger()).thenReturn(mock(Messenger.class));
+    when(server.getScheduler()).thenReturn(scheduler);
     when(player.getName()).thenReturn("Builder");
     when(player.getUniqueId()).thenReturn(UUID.randomUUID());
     when(player.hasPermission(anyString())).thenAnswer(call -> permissions.contains(call.<String>getArgument(0)));
   }
 
   private TutorialServer load() {
-    return TutorialServer.load(plugin, directory.resolve("none"), Clock.fixed(tutorial.now, ZoneOffset.UTC), 0, halted::add);
+    TutorialServer on = TutorialServer.load(plugin, directory.resolve("none"), Clock.fixed(tutorial.now, ZoneOffset.UTC), 0, halted::add);
+    if (on != null) on.startStations();
+    return on;
   }
 
   private TutorialServer on() throws IOException {
@@ -326,13 +336,15 @@ class TutorialServerTest {
   @Test
   void eachCommandNeedsItsPermission() throws Exception {
     TutorialServer on = on();
-    assertEquals(List.of("Usage: /tutorial status, edit, save all or undo."), says(on, "tutorial"));
-    for (String only : List.of(TutorialCommand.EDIT, TutorialCommand.SAVE, TutorialCommand.STATUS)) {
+    assertEquals(List.of("Usage: /tutorial status, fix, edit, save, undo or reset."), says(on, "tutorial"));
+    for (String only : List.of(TutorialCommand.EDIT, TutorialCommand.FIX, TutorialCommand.SAVE, TutorialCommand.STATUS)) {
       permissions.clear();
       permissions.add(only);
       says(on, "tutorial");
       Map<String, String> needs = Map.of("tutorial edit", TutorialCommand.EDIT, "tutorial save all", TutorialCommand.SAVE,
-          "tutorial undo", TutorialCommand.SAVE, "tutorial status", TutorialCommand.STATUS);
+          "tutorial undo", TutorialCommand.SAVE, "tutorial status", TutorialCommand.STATUS, "tutorial fix all", TutorialCommand.FIX,
+          "tutorial fix nowhere", TutorialCommand.FIX, "tutorial save nowhere", TutorialCommand.SAVE, "tutorial reset cancel", TutorialCommand.SAVE,
+          "tutorial reset", TutorialCommand.SAVE);
       for (var command : needs.entrySet()) {
         if (command.getValue().equals(only)) says(on, command.getKey());
         else assertThrows(CommandSyntaxException.class, () -> run(on, player, command.getKey()), command.getKey());
@@ -343,5 +355,129 @@ class TutorialServerTest {
     ConsoleCommandSender console = mock(ConsoleCommandSender.class);
     when(console.hasPermission(anyString())).thenReturn(true);
     assertThrows(CommandSyntaxException.class, () -> run(on, console, "tutorial edit"));
+    assertThrows(CommandSyntaxException.class, () -> run(on, console, "tutorial fix here"));
+  }
+
+  // ---- stations ----
+
+  /** A server with one station over two chunks. Work for the server thread waits in {@code later}. */
+  private TutorialServer withStation(List<Runnable> later) throws IOException {
+    FakeCity city = new FakeCity(plugin, server, tutorial);
+    city.set(11, 0, 11, "stone");
+    city.saved();
+    city.set(11, 0, 11, "air");
+    PluginManager manager = mock(PluginManager.class);
+    when(server.getPluginManager()).thenReturn(manager);
+    when(scheduler.runTask(eq(plugin), any(Runnable.class))).thenAnswer(call -> {
+      synchronized (later) {
+        later.add(call.getArgument(1));
+      }
+      return null;
+    });
+    when(player.getLocation()).thenReturn(new Location(city.world, 11, 1, 11), new Location(city.world, 90, 1, 90));
+    tutorial.write(CONFIG, "enabled: true\ndaily-reset: true\nlobby: hub\nstations:\n  forge:\n    name: Forge\n"
+        + "    place: [11, 1, 11, 0, 0]\n    borders: 10 0 10 20 5 12\n");
+    return load();
+  }
+
+  /** Runs the server thread's work until this many answers were sent. */
+  private List<String> answers(List<Runnable> later, int count) throws InterruptedException {
+    List<String> answers = new ArrayList<>();
+    for (long end = System.nanoTime() + 20_000_000_000L; answers.size() < count && System.nanoTime() < end; Thread.sleep(2)) {
+      List<Runnable> now;
+      synchronized (later) {
+        now = List.copyOf(later);
+        later.clear();
+      }
+      now.forEach(Runnable::run);
+      answers.addAll(said.only(player));
+    }
+    return answers;
+  }
+
+  @Test
+  void aHelperPutsTheStationBackAndABuilderSavesIt() throws Exception {
+    List<Runnable> later = new ArrayList<>();
+    TutorialServer on = withStation(later);
+    run(on, player, "tutorial fix here");
+    assertEquals(List.of("Forge: 1 places put back, 0 wait for the restart.", "The repair is done."), answers(later, 2));
+    assertEquals(List.of("You are not in a station."), says(on, "tutorial fix here"));
+    assertEquals(List.of("There is no station called farm."), says(on, "tutorial fix farm"));
+    run(on, player, "tutorial save FORGE");
+    assertEquals(List.of("Forge is part of the clean copy now, 0 places changed. /tutorial undo takes it back at the next restart."),
+        answers(later, 1));
+
+    CommandDispatcher<CommandSourceStack> dispatcher = new CommandDispatcher<>();
+    dispatcher.getRoot().addChild(new TutorialCommand(on).build());
+    CommandSourceStack source = mock(CommandSourceStack.class);
+    when(source.getSender()).thenReturn(player);
+    assertEquals(List.of("all", "forge", "here"), dispatcher.getCompletionSuggestions(dispatcher.parse("tutorial fix ", source)).get()
+        .getList().stream().map(Suggestion::getText).toList());
+  }
+
+  @Test
+  void theStationsAreLookedAtEveryFewSeconds() throws Exception {
+    TutorialServer on = withStation(new ArrayList<>());
+    doReturn(List.of(player)).when(server).getOnlinePlayers();
+    Location forge = new Location(player.getLocation().getWorld(), 11, 1, 11);
+    when(player.getLocation()).thenReturn(forge);
+    says(on, "tutorial edit");
+    ArgumentCaptor<Runnable> look = ArgumentCaptor.forClass(Runnable.class);
+    verify(scheduler).runTaskTimer(eq(plugin), look.capture(), eq(100L), eq(100L));
+    look.getValue().run();
+    assertTrue(says(on, "tutorial status").contains("Left alone for builders: Forge"));
+    says(on, "tutorial edit");
+    assertFalse(says(on, "tutorial status").contains("Left alone for builders: Forge"));
+
+    // a builder who just came is seen before the next look
+    Location away = new Location(forge.getWorld(), 500, 1, 500);
+    when(player.getLocation()).thenReturn(away);
+    says(on, "tutorial edit");
+    when(player.getLocation()).thenReturn(forge);
+    assertEquals(List.of("Forge is left alone, a builder works there or waits for the save at the restart.", "The repair is done."),
+        says(on, "tutorial fix forge"));
+  }
+
+  @Test
+  void withoutAResetThatWorkedTheStationsAreOff() throws Exception {
+    withStation(new ArrayList<>());
+    TutorialServer on = on();
+    says(on, "tutorial reset");
+    verify(scheduler).runTaskTimer(eq(plugin), any(Runnable.class), eq(0L), eq(20L));
+    String config = "enabled: true\nstations: {forge: {place: [1, 1, 1, 0, 0], borders: 10 0 10 20 5 12}}\n";
+    for (String reset : List.of("", "daily-reset: true\n")) {
+      tutorial.write(CONFIG, config + reset);
+      if (!reset.isEmpty()) Files.delete(tutorial.server.resolve("tutorial-server.txt"));
+      on = load();
+      for (String command : List.of("reset", "fix all", "fix here", "fix forge", "save forge"))
+        assertEquals(List.of("The map was not put back at the last start, so stations are switched off. See /tutorial status."),
+            says(on, "tutorial " + command));
+      assertEquals(List.of(), on.stations().all());
+    }
+  }
+
+  @Test
+  void whenThePlanCannotBeReadNothingIsPutBackOverIt() throws Exception {
+    TutorialServer on = on();
+    says(on, "tutorial edit");
+    Files.createDirectories(tutorial.server.resolve("tutorial-reset/request.json"));
+    on.startStations();
+    assertEquals(List.of("Edit mode is off."), says(on, "tutorial edit"));
+    assertTrue(log.contains("WARNING What is planned for the restart could not be read"), log.toString());
+  }
+
+  @Test
+  void theReasonIsTheOneAtTheBottom() {
+    assertEquals("full", TutorialServer.reason(new RuntimeException("outer", new IOException("full"))));
+    assertEquals("java.lang.IllegalStateException", TutorialServer.reason(new IllegalStateException()));
+  }
+
+  @Test
+  void aDamagedPlanDoesNotStopTheStart() throws Exception {
+    on();
+    Files.writeString(tutorial.server.resolve("tutorial-reset/request.json"), "not a plan");
+    log.clear();
+    says(on(), "tutorial edit");
+    assertTrue(log.contains("WARNING What is planned for the restart could not be read"), log.toString());
   }
 }

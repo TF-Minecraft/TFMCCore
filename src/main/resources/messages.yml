@@ -241,7 +241,7 @@ staff:
 tutorial:
   usage:
     type: staff
-    text: "Usage: <accent>/tutorial status</accent>, <accent>edit</accent>, <accent>save all</accent> or <accent>undo</accent>."
+    text: "Usage: <accent>/tutorial status</accent>, <accent>fix</accent>, <accent>edit</accent>, <accent>save</accent>, <accent>undo</accent> or <accent>reset</accent>."
   edit-on:
     type: staff
     text: "Edit mode is <val>on</val>. The map goes back to its clean copy at the next restart, so save your work with <accent>/tutorial save all</accent>."
@@ -270,6 +270,31 @@ tutorial:
   failed:
     type: staff
     text: "<error>That did not work: {reason}"
+  # Repairs. "left" counts what plugins keep records of, such as crops and lockable chests somebody placed.
+  not-reset:
+    type: staff
+    text: "<error>The map was not put back at the last start, so stations are switched off. See <accent>/tutorial status</accent>."
+  no-station:
+    type: staff
+    text: "<error>You are not in a station."
+  unknown-station:
+    type: staff
+    text: "<error>There is no station called <val>{station}</val>."
+  fix-station:
+    type: staff
+    text: "<accent>{station}</accent>: <val>{count}</val> places put back, <val>{left}</val> wait for the restart."
+  fix-edited:
+    type: staff
+    text: "<warning><accent>{station}</accent> is left alone, a builder works there or waits for the save at the restart."
+  fix-done:
+    type: staff
+    text: "<success>The repair is done."
+  saved-station:
+    type: staff
+    text: "<success><accent>{station}</accent> is part of the clean copy now, <val>{count}</val> places changed. <accent>/tutorial undo</accent> takes it back at the next restart."
+  saved-left:
+    type: staff
+    text: "<warning><val>{count}</val> places were not saved: furniture that stores things, crops and the like need <accent>/tutorial save all</accent>."
   status-header:
     type: staff
     text: "<accent>Tutorial map"
@@ -297,3 +322,28 @@ tutorial:
   status-builders:
     type: staff
     text: "In edit mode: <val>{players}</val>"
+  status-damaged:
+    type: staff
+    text: "<warning>Damaged: <accent>{station}</accent>, <val>{count}</val> places, <val>{left}</val> wait for the restart. Changed by <val>{players}</val>"
+  status-put-back:
+    type: staff
+    text: "Put back: <accent>{station}</accent>, <val>{count}</val> places, last at <val>{time}</val> UTC. Changed by <val>{players}</val>"
+  status-edited:
+    type: staff
+    text: "Left alone for builders: <val>{stations}</val>"
+  status-check:
+    type: staff
+    text: "<warning>Needs a check: <accent>{station}</accent>, {plugins}"
+  # The full reset. Everybody on the server sees the ones about the countdown.
+  reset-in:
+    type: broadcast
+    text: "The city is put back in order in <val>{seconds}</val> seconds. You go to the Lobby and can come back in a minute."
+  reset-cancelled:
+    type: broadcast
+    text: "The city stays open, no restart."
+  reset-running:
+    type: staff
+    text: "<warning>The reset already starts in <val>{seconds}</val> seconds. <accent>/tutorial reset cancel</accent> stops it."
+  reset-none:
+    type: staff
+    text: "<error>There is no reset to cancel."
