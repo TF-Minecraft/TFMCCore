@@ -43,7 +43,8 @@ logged: this file; every file of the clean copy matches its checksum; the world 
 
 Everything is in `tutorial-reset/` in the server folder: `objects/` and `versions/` are the saved clean copies, `days/` holds
 the replaced files of the last 3 days. Only files that differ are written. If a reset is cut off, the next start puts the old
-files back first; if that is impossible the server stops instead of running on a mix.
+files back first; if that is impossible, also because one of the locks fails, the server stops instead of running on a mix.
+On a server with `TFMC_Map` it never stops anything.
 
 | Command | Permission | What it does |
 | --- | --- | --- |

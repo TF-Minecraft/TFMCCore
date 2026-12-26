@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardCopyOption;
@@ -22,6 +23,8 @@ import java.util.TreeSet;
 import java.util.UUID;
 import java.util.stream.Stream;
 
+import com.google.common.collect.Sets;
+
 /**
  * Puts the clean Tutorial map and its plugin data back while the server starts, before any world or plugin opens them.
  *
@@ -37,7 +40,8 @@ import java.util.stream.Stream;
  *
  * <p>Only files that differ are replaced. The clean ones are first written next to the map, then everything changes place
  * by renaming, so nothing is copied twice and the moment in which a crash matters is short. A crash or an error in it is
- * undone from {@code journal.json}, at once or at the next start.
+ * undone from {@code journal.json}, at once or at the next start. If that can't be done, not even because a lock fails,
+ * the server does not start: a failed lock lets it run only while the files belong together.
  */
 final class DailyReset {
     /** Main's world. Never put this into a config. */
@@ -102,15 +106,19 @@ final class DailyReset {
         long began = System.nanoTime();
         String at = LocalDateTime.now(clock).withNano(0).toString();
         try {
-            List<Path> unfinished = unfinished();
-            if (!on && unfinished.isEmpty()) return null;
-            String worldId = rightServer(worldsLoaded);
-            for (Path day : unfinished) undo(day);
-            if (!on) return new Report(at, 0, 0, 0, 0, 0, millis(began), true, "the daily reset is switched off");
-            planned(worldId, at);
+            if (!on && !Files.exists(days)) return null;
+            Properties properties = notMain();
+            if (worldsLoaded) throw new Refused("the worlds are already loaded; only a restart can reset the map");
+            for (String own : List.of("days", "objects", "versions")) MapData.noLinks(server, FOLDER + "/" + own);
+            boolean repaired = repair(properties);
+            if (!on) {
+                return repaired ? new Report(at, 0, 0, 0, 0, 0, millis(began), true, "the daily reset is switched off") : null;
+            }
+            String worldId = rightServer(properties);
+            String problem = planned(worldId, at);
             CleanCopies.Version clean = copies.version(copies.current());
             copies.check(clean, worldId);
-            return replace(clean, at, began, !unfinished.isEmpty());
+            return replace(clean, at, began, repaired, problem);
         } catch (MixedFiles mixed) {
             throw mixed;
         } catch (IOException | RuntimeException failed) {
@@ -119,15 +127,37 @@ final class DailyReset {
         }
     }
 
-    /** Locks 3, 4 and 5, and that nothing uses the files yet. Returns the world's ID. */
-    private String rightServer(boolean worldsLoaded) throws IOException {
+    /** Lock 4. It comes before everything else, so nothing here can ever change or stop Main. */
+    private Properties notMain() throws IOException {
         Properties properties = new Properties();
-        try (var in = Files.newBufferedReader(server.resolve("server.properties"))) {
-            properties.load(in);
+        Path file = server.resolve("server.properties");
+        if (Files.exists(file)) {
+            try (var in = Files.newBufferedReader(file)) {
+                properties.load(in);
+            }
         }
-        String world = properties.getProperty("level-name", "");
-        if (world.equalsIgnoreCase(MAIN_WORLD) || Files.exists(server.resolve(MAIN_WORLD)))
+        if (properties.getProperty("level-name", "").equalsIgnoreCase(MAIN_WORLD) || Files.exists(server.resolve(MAIN_WORLD)))
             throw new Refused("this server has " + MAIN_WORLD);
+        return properties;
+    }
+
+    /** Undoes what was cut off. The files are a mix until then, so not being allowed to is no way out. */
+    private boolean repair(Properties properties) throws MixedFiles {
+        try {
+            List<Path> unfinished = days().reversed().stream().filter(day -> STARTED.equals(state(day))).toList();
+            if (!unfinished.isEmpty()) rightServer(properties);
+            for (Path day : unfinished) undo(day);
+            return !unfinished.isEmpty();
+        } catch (MixedFiles mixed) {
+            throw mixed;
+        } catch (IOException | RuntimeException failed) {
+            throw new MixedFiles(days, failed);
+        }
+    }
+
+    /** Locks 3 and 5, and that nothing uses the files yet. Returns the world's ID. */
+    private String rightServer(Properties properties) throws IOException {
+        String world = properties.getProperty("level-name", "");
         if (!world.equals(MapData.WORLD)) throw new Refused("this server's world is " + world);
         Path marker = server.resolve(MARKER);
         if (!Files.isRegularFile(marker)) throw new Refused(MARKER + " is missing in the server folder");
@@ -136,26 +166,37 @@ final class DailyReset {
         ByteBuffer id = ByteBuffer.wrap(Files.readAllBytes(server.resolve(MapData.WORLD + "/uid.dat")));
         String worldId = new UUID(id.getLong(), id.getLong()).toString();
         if (!worldId.equals(MapData.WORLD_ID)) throw new Refused("the world has another ID than Tutorial's");
-        if (worldsLoaded) throw new Refused("the worlds are already loaded; only a restart can reset the map");
         Set<String> open = MapData.open(openFiles, server);
         if (!open.isEmpty()) throw new Refused("another plugin already has these files open: " + open);
         return worldId;
     }
 
-    private void planned(String worldId, String at) throws IOException {
+    /** Takes a planned save, or goes back a version. Returns what went wrong, if the reset can go on without it. */
+    private String planned(String worldId, String at) throws IOException {
         CleanCopies.Request request = copies.request();
-        if (request == null) return;
+        if (request == null) return null;
+        String problem = null;
         // After a crash between the change and this point the version is already another one: don't do it twice.
         if (request.from() == copies.current()) {
-            if (request.action().equals(CleanCopies.Request.UNDO)) copies.use(copies.version(request.from()).parent());
-            else copies.save(server, worldId, request.by(), at, spare);
+            if (request.action().equals(CleanCopies.Request.SAVE)) {
+                copies.save(server, worldId, request.by(), at, spare);
+            } else {
+                try {
+                    CleanCopies.Version before = copies.version(copies.version(request.from()).parent());
+                    copies.check(before, worldId);
+                    copies.use(before.version());
+                } catch (Refused damaged) {
+                    problem = "the undo was cancelled, the clean copy stays the same: " + damaged.getMessage();
+                }
+            }
         }
         copies.request(null);
+        return problem;
     }
 
     // ---- the reset ----
 
-    private Report replace(CleanCopies.Version clean, String at, long began, boolean repaired) throws IOException {
+    private Report replace(CleanCopies.Version clean, String at, long began, boolean repaired, String problem) throws IOException {
         SortedMap<String, Long> live = MapData.live(server);
         List<String> sameSize = clean.files().entrySet().stream()
                 .filter(file -> Long.valueOf(file.getValue().size()).equals(live.get(file.getKey())))
@@ -182,7 +223,6 @@ final class DailyReset {
             }
             swap(day, new Journal(STARTED, moved, put), clean);
         }
-        String problem = null;
         try {
             removeOldDays();
         } catch (IOException | RuntimeException failed) {
@@ -212,6 +252,11 @@ final class DailyReset {
     private void undo(Path day) throws MixedFiles {
         try {
             Journal journal = CleanCopies.read(day.resolve("journal.json"), Journal.class);
+            for (String file : Sets.union(journal.moved(), journal.put())) {
+                if (!MapData.allowed(file) && !MapData.ABSENT.contains(file)) throw new IOException("not a file of the map: " + file);
+                MapData.noLinks(server, file);
+                MapData.noLinks(day, "old/" + file);
+            }
             for (String file : journal.moved()) {
                 Path old = day.resolve("old").resolve(file);
                 if (Files.exists(old)) rename(old, server.resolve(file));
@@ -242,7 +287,7 @@ final class DailyReset {
         if (!Files.isDirectory(days)) return List.of();
         try (Stream<Path> found = Files.list(days)) {
             return found.filter(day -> day.getFileName().toString().matches("\\d{8}-\\d{6}")
-                    && !Files.isSymbolicLink(day)).sorted().toList();
+                    && Files.isDirectory(day, LinkOption.NOFOLLOW_LINKS)).sorted().toList();
         }
     }
 
@@ -256,8 +301,11 @@ final class DailyReset {
         }
     }
 
-    private List<Path> unfinished() throws IOException {
-        return days().reversed().stream().filter(day -> STARTED.equals(state(day))).toList();
+    /** Whether the folder holds only what a reset puts there. */
+    private static boolean ours(Path day) throws IOException {
+        try (Stream<Path> inside = Files.list(day)) {
+            return inside.allMatch(file -> file.getFileName().toString().matches("new|old|journal\\.json(\\.part)?"));
+        }
     }
 
     /** Deletes what never touched the map, and the old files of more than 3 days ago. Nothing outside {@link #days}. */
@@ -265,7 +313,7 @@ final class DailyReset {
         LocalDateTime oldest = LocalDateTime.now(clock).minus(KEEP);
         for (Path day : days()) {
             boolean old = LocalDateTime.parse(day.getFileName().toString(), DAY).isBefore(oldest);
-            if (old || PREPARING.equals(state(day))) delete(day);
+            if ((old || PREPARING.equals(state(day))) && ours(day)) delete(day);
         }
     }
 

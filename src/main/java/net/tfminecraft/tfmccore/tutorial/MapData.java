@@ -10,6 +10,7 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.util.Collection;
 import java.util.Set;
 import java.util.SortedMap;
+import java.util.StringJoiner;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
@@ -78,23 +79,37 @@ final class MapData {
     static SortedMap<String, Long> live(Path server) throws IOException {
         SortedMap<String, Long> found = new TreeMap<>();
         for (String name : new TreeSet<>(union(FOLDERS, FILES, ABSENT))) {
-            Path path = server;
-            for (String part : name.split("/")) {
-                path = path.resolve(part);
-                if (Files.isSymbolicLink(path)) throw new Refused(path + " is a link");
-            }
+            Path path = noLinks(server, name);
             if (!Files.exists(path)) continue;
             if (Files.isDirectory(path) != FOLDERS.contains(name)) throw new Refused(path + " is not what it should be");
             Files.walkFileTree(path, new SimpleFileVisitor<>() {
                 @Override
                 public FileVisitResult visitFile(Path file, BasicFileAttributes about) throws IOException {
                     if (!about.isRegularFile()) throw new Refused(file + " is a link");
-                    found.put(server.relativize(file).toString().replace('\\', '/'), about.size());
+                    found.put(name(server, file), about.size());
                     return FileVisitResult.CONTINUE;
                 }
             });
         }
         return found;
+    }
+
+    /** Refuses when the file or a folder above it, up to the given one, is a link: it could lead out of there. */
+    static Path noLinks(Path folder, String name) throws Refused {
+        Path path = folder;
+        for (String part : name.split("/")) {
+            path = path.resolve(part);
+            if (Files.isSymbolicLink(path)) throw new Refused(path + " is a link");
+        }
+        return path;
+    }
+
+    private static String name(Path server, Path file) throws Refused {
+        StringJoiner name = new StringJoiner("/");
+        for (Path part : server.relativize(file)) name.add(part.toString());
+        // Linux allows a backslash in a name, and then this is no path that means the same everywhere
+        if (name.toString().contains("\\")) throw new Refused(file + " has a backslash in its name");
+        return name.toString();
     }
 
     /** The reset's files that this server already has open, from its list of open files. Replacing them would break it. */

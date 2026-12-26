@@ -56,9 +56,14 @@ public final class TutorialServer implements Listener {
     static TutorialServer load(JavaPlugin plugin, Path openFiles, Clock clock, long spare, IntConsumer halt) {
         File file = new File(plugin.getDataFolder(), CONFIG);
         if (!file.exists()) return null;
+        YamlConfiguration config = new YamlConfiguration();
         try {
-            YamlConfiguration config = new YamlConfiguration();
             config.load(file);
+        } catch (IOException | InvalidConfigurationException broken) {
+            // It counts as switched off, but a reset that was cut off is still put right
+            plugin.getLogger().log(Level.SEVERE, CONFIG + " could not be read: the map is not reset and /tutorial is off", broken);
+        }
+        try {
             boolean enabled = config.getBoolean("enabled");
             // The files have to go by the names the system knows them by, or an open one would not be recognised
             Path server = plugin.getServer().getWorldContainer().toPath().toRealPath();
@@ -72,8 +77,8 @@ public final class TutorialServer implements Listener {
                     + " the cause, then start again: the start puts the old files back first.", mixed);
             LockSupport.parkNanos(1_000_000_000L); // the log is written by another thread
             halt.accept(1);
-        } catch (IOException | InvalidConfigurationException | RuntimeException failed) {
-            plugin.getLogger().log(Level.SEVERE, CONFIG + " could not be used: the map is not reset and /tutorial is off", failed);
+        } catch (IOException | RuntimeException failed) {
+            plugin.getLogger().log(Level.SEVERE, "The daily reset could not run: the map is not reset and /tutorial is off", failed);
         }
         return null;
     }

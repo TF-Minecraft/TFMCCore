@@ -131,7 +131,20 @@ class TutorialServerTest {
     Map<String, String> before = tutorial.files();
     assertNull(load());
     assertEquals(before, tutorial.files());
-    assertTrue(log.getFirst().startsWith("SEVERE tutorial.yml could not be used"), log.toString());
+    assertTrue(log.getFirst().startsWith("SEVERE tutorial.yml could not be read"), log.toString());
+
+    // a broken config must not leave a half-done reset behind
+    tutorial.write("tutorial-reset/days/20261227-080012/journal.json",
+        "{\"state\":\"started\",\"moved\":[],\"put\":[\"" + FakeTutorial.FACTION + "\"]}");
+    tutorial.write(FakeTutorial.FACTION, "half");
+    assertNull(load());
+    assertFalse(Files.exists(tutorial.server.resolve(FakeTutorial.FACTION)));
+    assertTrue(log.contains("WARNING The last map reset was cut off. The old files are back."), log.toString());
+
+    Files.delete(tutorial.server.resolve("server.properties"));
+    Files.createDirectories(tutorial.server.resolve("server.properties"));
+    assertNull(load());
+    assertEquals(List.of(), halted);
   }
 
   // ---- the start ----
@@ -151,6 +164,16 @@ class TutorialServerTest {
     Files.delete(tutorial.server.resolve("tutorial-server.txt"));
     assertNotNull(on());
     assertEquals(List.of("SEVERE THE MAP WAS NOT RESET: tutorial-server.txt is missing in the server folder"), log);
+    assertEquals(List.of(), halted);
+  }
+
+  @Test
+  void anUnexpectedErrorDoesNotStopTheStart() throws IOException {
+    tutorial.wreck();
+    when(server.getWorldContainer()).thenReturn(directory.resolve("gone").toFile());
+    assertNull(on());
+    assertTrue(log.getFirst().startsWith("SEVERE The daily reset could not run"), log.toString());
+    assertEquals("wrecked city", tutorial.read(MapData.CITY));
     assertEquals(List.of(), halted);
   }
 

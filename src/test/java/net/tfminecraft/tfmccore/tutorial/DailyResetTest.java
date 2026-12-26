@@ -118,15 +118,18 @@ class DailyResetTest {
     Path foreign = first.resolveSibling("notes");
     Files.createDirectories(foreign);
     Path cutOff = Files.createDirectories(first.resolveSibling("20261227-070000"));
-    Files.writeString(cutOff.resolve("half"), "x");
+    Files.createDirectories(cutOff.resolve("new"));
+    Files.writeString(cutOff.resolve("new/half"), "x");
+    Path notOurs = Files.createDirectories(first.resolveSibling("20200101-070000"));
+    Files.writeString(notOurs.resolve("photo.png"), "x");
 
     tutorial.now = tutorial.now.plusSeconds(3 * 86400);
     run();
-    assertEquals(List.of(first, foreign), days());
+    assertEquals(List.of(notOurs, first, foreign), days());
 
     tutorial.now = tutorial.now.plusSeconds(1);
     assertNull(run().problem());
-    assertEquals(List.of(foreign), days());
+    assertEquals(List.of(notOurs, foreign), days());
   }
 
   @Test
@@ -297,7 +300,7 @@ class DailyResetTest {
     assertFalse(report.repaired());
   }
 
-  /** Cuts the reset off after every single rename. The next start has to finish or undo it. */
+  /** Cuts the reset off after every single rename, and its undo after every single step. The next start puts it right. */
   @Test
   void aCrashAnywhereIsPutRightByTheNextStart() throws IOException {
     tutorial.wreck();
@@ -306,41 +309,58 @@ class DailyResetTest {
     Map<String, String> reset = tutorial.files();
     Path day = days().getFirst();
     JsonObject journal = JsonParser.parseString(Files.readString(day.resolve("journal.json"))).getAsJsonObject();
-    List<Path[]> renames = new ArrayList<>();
-    journal.getAsJsonArray("moved").forEach(file -> renames.add(new Path[] {
-        tutorial.server.resolve(file.getAsString()), day.resolve("old").resolve(file.getAsString())}));
-    journal.getAsJsonArray("put").forEach(file -> renames.add(new Path[] {
-        day.resolve("new").resolve(file.getAsString()), tutorial.server.resolve(file.getAsString())}));
     journal.addProperty("state", "started");
+    List<Path[]> renames = new ArrayList<>();
+    List<String> moved = new ArrayList<>();
+    List<String> added = new ArrayList<>();
+    journal.getAsJsonArray("moved").forEach(file -> moved.add(file.getAsString()));
+    journal.getAsJsonArray("put").forEach(file -> added.add(file.getAsString()));
+    for (String file : moved) renames.add(new Path[] {tutorial.server.resolve(file), day.resolve("old").resolve(file)});
+    for (String file : added) renames.add(new Path[] {day.resolve("new").resolve(file), tutorial.server.resolve(file)});
+    added.removeAll(moved);
+    assertFalse(added.isEmpty());
     // back to the moment before the first rename
     for (Path[] rename : renames.reversed()) move(rename[1], rename[0]);
     assertEquals(wrecked, tutorial.files());
+    Map<Path, byte[]> start = everything();
 
     for (int done = 0; done <= renames.size(); done++) {
-      for (Path[] rename : renames.subList(0, done)) move(rename[0], rename[1]);
-      Files.writeString(day.resolve("journal.json"), journal.toString());
+      for (int undone = 0; undone <= moved.size() + added.size(); undone++) {
+        for (Path file : everything().keySet()) Files.delete(file);
+        for (var file : start.entrySet()) {
+          Files.createDirectories(file.getKey().getParent());
+          Files.write(file.getKey(), file.getValue());
+        }
+        for (Path[] rename : renames.subList(0, done)) move(rename[0], rename[1]);
+        for (String file : moved.subList(0, Math.min(undone, moved.size()))) {
+          if (Files.exists(day.resolve("old").resolve(file))) move(day.resolve("old").resolve(file), tutorial.server.resolve(file));
+        }
+        for (String file : added.subList(0, Math.max(0, undone - moved.size()))) Files.deleteIfExists(tutorial.server.resolve(file));
+        Files.writeString(day.resolve("journal.json"), journal.toString());
+        String when = "cut off after " + done + ", its undo after " + undone;
 
-      // switched off meanwhile: only the old files go back
-      DailyReset.Report report = tutorial.reset().run(false, false);
-      assertTrue(report.repaired());
-      assertEquals(wrecked, tutorial.files(), "cut off after " + done);
+        // switched off meanwhile: only the old files go back
+        assertTrue(tutorial.reset().run(false, false).repaired(), when);
+        assertEquals(wrecked, tutorial.files(), when);
+        assertNull(tutorial.reset().run(false, false), when);
 
-      // the undo itself can be cut off, and then the reset runs as usual
-      Files.writeString(day.resolve("journal.json"), journal.toString());
-      tutorial.now = tutorial.now.plusSeconds(1);
-      report = run();
-      assertNull(report.problem());
-      assertTrue(report.repaired());
-      assertEquals(reset, tutorial.files(), "cut off after " + done);
-      Path second = days().getLast();
-      assertNotEquals(day, second);
-      for (Path[] rename : renames.reversed()) {
-        // take this round back, and give the first day its files again
-        if (Files.exists(rename[0].startsWith(day) ? rename[1] : second.resolve("old").resolve(tutorial.server.relativize(rename[0]))))
-          move(rename[0].startsWith(day) ? rename[1] : second.resolve("old").resolve(tutorial.server.relativize(rename[0])), rename[0]);
+        tutorial.now = tutorial.now.plusSeconds(1);
+        assertNull(run().problem(), when);
+        assertEquals(reset, tutorial.files(), when);
       }
-      assertEquals(wrecked, tutorial.files());
     }
+  }
+
+  /** Every file but the clean copies. */
+  private Map<Path, byte[]> everything() throws IOException {
+    Map<Path, byte[]> files = new java.util.HashMap<>();
+    try (var all = Files.walk(tutorial.server)) {
+      for (Path file : all.filter(Files::isRegularFile).toList()) {
+        String name = tutorial.server.relativize(file).toString().replace('\\', '/');
+        if (!name.startsWith("tutorial-reset/") || name.startsWith("tutorial-reset/days/")) files.put(file, Files.readAllBytes(file));
+      }
+    }
+    return files;
   }
 
   private static void move(Path from, Path to) throws IOException {
@@ -356,9 +376,76 @@ class DailyResetTest {
     assertThrows(DailyReset.MixedFiles.class, this::run);
     Files.writeString(day.resolve("journal.json"), "not a journal");
     assertThrows(DailyReset.MixedFiles.class, this::run);
-    // but on a server that isn't Tutorial even this touches and stops nothing
+    // but on Main even this touches and stops nothing
     tutorial.world("TFMC_Map", 25564);
     assertTrue(run().problem().contains("TFMC_Map"));
+  }
+
+  @Test
+  void aFailedLockDoesNotLetTheServerStartOnAMix() throws IOException {
+    halfReset("[]", "[\"" + FakeTutorial.FACTION + "\"]");
+    tutorial.write(FakeTutorial.FACTION, "half");
+    Files.delete(tutorial.server.resolve("tutorial-server.txt"));
+    Map<String, String> before = tutorial.files();
+    for (boolean on : new boolean[] {true, false}) {
+      var stop = assertThrows(DailyReset.MixedFiles.class, () -> tutorial.reset().run(on, false));
+      assertTrue(stop.getCause().getMessage().contains("tutorial-server.txt is missing"));
+    }
+    Files.delete(tutorial.server.resolve("server.properties"));
+    assertThrows(DailyReset.MixedFiles.class, this::run);
+    before.remove("server.properties");
+    assertEquals(before, tutorial.files());
+    // a server that already runs is not stopped
+    assertTrue(tutorial.reset().run(true, true).problem().contains("already loaded"));
+  }
+
+  private Path halfReset(String moved, String put) throws IOException {
+    Path day = Files.createDirectories(tutorial.server.resolve("tutorial-reset/days/20261227-080012"));
+    Files.writeString(day.resolve("journal.json"), "{\"state\":\"started\",\"moved\":" + moved + ",\"put\":" + put + "}");
+    return day;
+  }
+
+  @Test
+  void aJournalCannotReachAnythingButTheMap() throws IOException {
+    Files.writeString(directory.resolve("outside"), "keep");
+    Map<String, String> before = tutorial.files();
+    for (String file : List.of("../outside", "TFMC_S2/level.dat", "plugins/RPCharacters/data/a.json", "TFMC_S2/region/../level.dat")) {
+      halfReset("[]", "[\"" + file + "\"]");
+      assertThrows(DailyReset.MixedFiles.class, this::run, file);
+      halfReset("[\"" + file + "\"]", "[]");
+      assertThrows(DailyReset.MixedFiles.class, this::run, file);
+    }
+    assertEquals(before, tutorial.files());
+    assertEquals("keep", Files.readString(directory.resolve("outside")));
+  }
+
+  @Test
+  @DisabledOnOs(OS.WINDOWS)
+  void linksAndOddNamesLeadNowhere() throws IOException {
+    Path outside = Files.createDirectories(directory.resolve("outside/20200101-000000"));
+    Files.writeString(outside.resolve("journal.json"), "{\"state\":\"preparing\"}");
+    Path days = tutorial.server.resolve("tutorial-reset/days");
+    Files.createSymbolicLink(days, outside.getParent());
+    tutorial.wreck();
+    assertTrue(run().problem().contains("days is a link"));
+    assertEquals("wrecked city", tutorial.read(MapData.CITY));
+    Files.delete(days);
+    tutorial.write("TFMC_S2/region/..\\..\\level.dat", "x");
+    refuses("has a backslash in its name");
+    Files.delete(tutorial.server.resolve("TFMC_S2/region/..\\..\\level.dat"));
+    Files.createDirectories(days);
+    Files.createSymbolicLink(days.resolve("20200101-000000"), outside);
+    assertNull(run().problem());
+    assertTrue(Files.exists(outside.resolve("journal.json")));
+
+    // the folder became a link after the crash
+    Path day = halfReset("[]", "[\"TFMC_S2/poi/journal.json\"]");
+    Files.createSymbolicLink(tutorial.server.resolve("TFMC_S2/poi2"), outside);
+    Files.deleteIfExists(tutorial.server.resolve("TFMC_S2/poi"));
+    Files.move(tutorial.server.resolve("TFMC_S2/poi2"), tutorial.server.resolve("TFMC_S2/poi"));
+    assertThrows(DailyReset.MixedFiles.class, this::run);
+    assertTrue(Files.exists(outside.resolve("journal.json")));
+    assertTrue(Files.exists(day.resolve("journal.json")));
   }
 
   // ---- save and undo ----
@@ -398,6 +485,25 @@ class DailyResetTest {
     copies.request(new CleanCopies.Request("save", 1, "Builder", "2026-12-28T12:00:00"));
     assertEquals(3, run().version());
     assertEquals(1, copies.version(3).parent());
+  }
+
+  @Test
+  void anUndoToADamagedCopyIsCancelledAndTheResetGoesOn() throws IOException {
+    CleanCopies copies = tutorial.reset().copies;
+    String first = copies.version(1).files().get(MapData.CITY).sha256();
+    tutorial.write(MapData.CITY, "second city");
+    copies.request(new CleanCopies.Request("save", 1, "Builder", "2026-12-28T10:00:00"));
+    assertEquals(2, run().version());
+    tutorial.now = tutorial.now.plusSeconds(60);
+    Files.writeString(copies.object(first), "damaged");
+    tutorial.write(MapData.CITY, "wrecked city");
+    copies.request(new CleanCopies.Request("undo", 2, "Builder", "2026-12-28T11:00:00"));
+    DailyReset.Report report = run();
+    assertEquals(2, report.version());
+    assertTrue(report.problem().startsWith("the undo was cancelled"), report.problem());
+    assertEquals("second city", tutorial.read(MapData.CITY));
+    assertNull(copies.request());
+    assertNull(run().problem());
   }
 
   @Test

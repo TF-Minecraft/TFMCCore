@@ -1,5 +1,6 @@
 package net.tfminecraft.tfmccore.tutorial;
 
+import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.channels.FileChannel;
@@ -165,7 +166,7 @@ final class CleanCopies {
             Files.copy(from, out);
             if (!out.hash().toString().equals(sha256)) throw new IOException(from + " changed while it was copied");
         }
-        sync(part);
+        sync(part, StandardOpenOption.WRITE);
         Files.move(part, to, StandardCopyOption.ATOMIC_MOVE);
     }
 
@@ -174,12 +175,14 @@ final class CleanCopies {
         Files.createDirectories(file.getParent());
         Path part = file.resolveSibling(file.getFileName() + ".part");
         Files.writeString(part, text);
-        sync(part);
+        sync(part, StandardOpenOption.WRITE);
         Files.move(part, file, StandardCopyOption.ATOMIC_MOVE);
+        // The new name, and every rename before it, is on disk only after this. Windows can't, and only tests run there.
+        if (File.separatorChar == '/') sync(file.getParent(), StandardOpenOption.READ);
     }
 
-    private static void sync(Path file) throws IOException {
-        try (FileChannel channel = FileChannel.open(file, StandardOpenOption.WRITE)) {
+    private static void sync(Path file, StandardOpenOption how) throws IOException {
+        try (FileChannel channel = FileChannel.open(file, how)) {
             channel.force(true);
         }
     }
