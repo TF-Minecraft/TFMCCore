@@ -82,13 +82,15 @@ public final class Texts {
     /**
      * Sends a text, unless it is blank.
      *
-     * @param values the placeholders: a name, its value, the next name and so on. Values are shown as plain text.
+     * @param values the placeholders: a name, its value, the next name and so on. Values are shown as plain text, except
+     *     for components.
      */
     public static void send(CommandSender to, String key, Object... values) {
         try {
             Arg[] args = new Arg[values.length / 2];
             for (int i = 0; i < args.length; i++) {
-                args[i] = Arg.text((String) values[2 * i], values[2 * i + 1]);
+                String name = (String) values[2 * i];
+                args[i] = values[2 * i + 1] instanceof Component part ? Arg.component(name, part) : Arg.text(name, values[2 * i + 1]);
             }
             Message message = messages.get(key, MessageType.INFO, args);
             if (!message.plain().isBlank()) {
@@ -108,6 +110,11 @@ public final class Texts {
             LOGGER.log(Level.WARNING, "Could not build the resource pack prompt", failed);
             return null;
         }
+    }
+
+    /** A text to put into another one, such as a word to click on. */
+    public static Component part(String key) {
+        return messages.get(key, MessageType.INFO).component();
     }
 
     /** A MiniMessage line from tfmc.yml, guide.yml or guide-search.yml, which may use the shared colours such as accent. */

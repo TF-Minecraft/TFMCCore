@@ -270,6 +270,60 @@ tutorial:
   failed:
     type: staff
     text: "<error>That did not work: {reason}"
+  # What everybody sees: the list of stations, and what the lanterns lend.
+  menu:
+    type: list
+    text: "<header>What do you want to learn?"
+  menu-area:
+    type: list
+    text: "<bullet> <accent>{area}</accent>: {stations}"
+  menu-go:
+    type: info
+    text: "<hint>Click to go there"
+  menu-bags:
+    type: list
+    text: "{return}  {empty}"
+  menu-return:
+    type: info
+    text: "<hint>[Hand back what was lent to you]"
+  menu-empty:
+    type: info
+    text: "<error>[Empty my bags]"
+  arrived:
+    type: info
+    text: "This is <accent>{station}</accent>."
+  arrived-guide:
+    type: tip
+    text: "Read more with <accent>/guide {topic}</accent>."
+  no-way:
+    type: error
+    sound: none
+    text: "There is no way there right now."
+  empty-confirm:
+    type: confirm
+    text: "Everything you carry and wear will be gone for good. {confirm}"
+  empty-yes:
+    type: info
+    text: "<success>[Empty my bags]"
+  emptied:
+    type: success
+    text: "Your bags are empty."
+  kit-lent:
+    type: success
+    text: "The lantern lends you what you need here. It goes back when you leave."
+  kit-complete:
+    type: info
+    text: "You have everything the lantern can lend you here."
+  kit-no-room:
+    type: error
+    sound: none
+    text: "Your bags are full. Make room and try again."
+  kit-back:
+    type: info
+    text: "What was lent to you is back with the lantern."
+  kit-nothing:
+    type: info
+    text: "Nothing you carry was lent to you."
   # Repairs. "left" counts what plugins keep records of, such as crops and lockable chests somebody placed.
   not-reset:
     type: staff

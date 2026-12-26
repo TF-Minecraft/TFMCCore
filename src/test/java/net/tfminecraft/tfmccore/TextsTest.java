@@ -127,7 +127,8 @@ class TextsTest {
       if (message.type() == MessageType.ERROR) assertEquals("none", yaml.getString(key + ".sound"), key);
       boolean countdown = key.equals("tutorial.reset-in") || key.equals("tutorial.reset-cancelled");
       assertEquals(countdown, message.type() == MessageType.BROADCAST, key);
-      boolean staff = key.startsWith("staff.") || key.startsWith("tutorial.") && !countdown || key.equals("pack.oversized");
+      boolean visitors = key.matches("tutorial\\.(menu|kit|arrived|empt|no-way).*");
+      boolean staff = key.startsWith("staff.") || key.startsWith("tutorial.") && !countdown && !visitors || key.equals("pack.oversized");
       assertEquals(staff, message.type() == MessageType.STAFF, key);
       assertFalse(message.plain().contains("TFMCCore"), key);
     }
