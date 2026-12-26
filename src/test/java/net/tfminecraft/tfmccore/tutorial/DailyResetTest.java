@@ -434,7 +434,8 @@ class DailyResetTest {
     Path days = tutorial.server.resolve("tutorial-reset/days");
     Files.createSymbolicLink(days, outside.getParent());
     tutorial.wreck();
-    assertTrue(run().problem().contains("days is a link"));
+    // whether a reset was cut off cannot be told then
+    assertTrue(assertThrows(DailyReset.MixedFiles.class, this::run).getCause().getMessage().contains("days is a link"));
     assertEquals("wrecked city", tutorial.read(MapData.CITY));
     Files.delete(days);
     tutorial.write("TFMC_S2/region/..\\..\\level.dat", "x");
@@ -454,6 +455,15 @@ class DailyResetTest {
     assertTrue(Files.exists(outside.resolve("journal.json")));
     assertTrue(Files.exists(day.resolve("journal.json")));
     Files.delete(tutorial.server.resolve("TFMC_S2/poi"));
+
+    // a folder that may be listed but not entered hides nothing either
+    halfReset("[]", "[\"" + FakeTutorial.FACTION + "\"]");
+    Files.setPosixFilePermissions(days, java.nio.file.attribute.PosixFilePermissions.fromString("rw-------"));
+    try {
+      assertThrows(DailyReset.MixedFiles.class, this::run);
+    } finally {
+      Files.setPosixFilePermissions(days, java.nio.file.attribute.PosixFilePermissions.fromString("rwx------"));
+    }
 
     // links in the reset's own folder: a half-done reset is undone without writing through them, then nothing goes on
     halfReset("[]", "[\"" + FakeTutorial.FACTION + "\"]");

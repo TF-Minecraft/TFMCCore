@@ -14,6 +14,7 @@ import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
@@ -148,9 +149,9 @@ final class DailyReset {
     }
 
     /** Undoes what was cut off. The files are a mix until then, so not being allowed to is no way out. */
-    private boolean repair() throws IOException {
-        MapData.noLinks(server, FOLDER + "/days");
+    private boolean repair() throws MixedFiles {
         try {
+            MapData.noLinks(server, FOLDER + "/days");
             List<Path> unfinished = days().reversed().stream().filter(day -> STARTED.equals(state(day))).toList();
             if (!unfinished.isEmpty()) rightServer();
             for (Path day : unfinished) undo(day);
@@ -311,10 +312,14 @@ final class DailyReset {
 
     private List<Path> days() throws IOException {
         if (Files.notExists(days)) return List.of();
+        List<Path> folders = new ArrayList<>();
         try (Stream<Path> found = Files.list(days)) {
-            return found.filter(day -> day.getFileName().toString().matches("\\d{8}-\\d{6}")
-                    && Files.isDirectory(day, LinkOption.NOFOLLOW_LINKS)).sorted().toList();
+            for (Path day : found.filter(day -> day.getFileName().toString().matches("\\d{8}-\\d{6}")).sorted().toList()) {
+                // Fails when it can't tell, unlike Files.isDirectory: a half-done reset must not be overlooked
+                if (Files.readAttributes(day, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS).isDirectory()) folders.add(day);
+            }
         }
+        return folders;
     }
 
     /** A journal that says nothing known counts as started: {@link #undo} then stops the server. Without one it is none of ours. */
