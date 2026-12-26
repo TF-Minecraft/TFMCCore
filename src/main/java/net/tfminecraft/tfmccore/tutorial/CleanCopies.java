@@ -81,8 +81,8 @@ final class CleanCopies {
     /** Plans what happens at the next reset; null forgets it. */
     void request(Request request) throws IOException {
         Path file = folder.resolve("request.json");
-        if (request == null) Files.deleteIfExists(file);
-        else write(file, GSON.toJson(request));
+        if (request != null) write(file, GSON.toJson(request));
+        else if (Files.deleteIfExists(file)) syncFolder(folder); // or a power failure could bring it back
     }
 
     Path object(String sha256) {

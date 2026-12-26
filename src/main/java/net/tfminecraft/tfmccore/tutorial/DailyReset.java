@@ -230,7 +230,7 @@ final class DailyReset {
                 String sha256 = clean.files().get(file).sha256();
                 CleanCopies.copy(copies.object(sha256), day.resolve("new").resolve(file), sha256);
             }
-            sync(put.stream().map(file -> day.resolve("new").resolve(file)));
+            sync(Stream.concat(put.stream().map(file -> day.resolve("new").resolve(file)), Stream.of(day.resolve("journal.json"))));
             swap(day, new Journal(STARTED, moved, put), clean);
         }
         try {
