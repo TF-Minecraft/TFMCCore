@@ -58,7 +58,7 @@ final class FakeCity {
     when(server.getStructureManager()).thenReturn(structures);
     UnsafeValues unsafe = mock(UnsafeValues.class);
     when(server.getUnsafe()).thenReturn(unsafe);
-    when(unsafe.serializeEntity(any())).thenAnswer(call -> {
+    when(unsafe.serializeEntity(any(), eq(io.papermc.paper.entity.EntitySerializationFlag.FORCE))).thenAnswer(call -> {
       ByteArrayOutputStream bytes = new ByteArrayOutputStream();
       try (DataOutputStream out = new DataOutputStream(new GZIPOutputStream(bytes))) {
         Nbt.write(out, entities.get(call.<Entity>getArgument(0)));
