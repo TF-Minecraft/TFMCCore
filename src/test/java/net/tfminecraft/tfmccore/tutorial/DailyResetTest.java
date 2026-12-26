@@ -120,16 +120,19 @@ class DailyResetTest {
     Path cutOff = Files.createDirectories(first.resolveSibling("20261227-070000"));
     Files.createDirectories(cutOff.resolve("new"));
     Files.writeString(cutOff.resolve("new/half"), "x");
+    Files.writeString(cutOff.resolve("journal.json"), "{\"state\":\"preparing\"}");
+    Path noJournal = Files.createDirectories(first.resolveSibling("20200101-060000/old/photos")).getParent().getParent();
     Path notOurs = Files.createDirectories(first.resolveSibling("20200101-070000"));
     Files.writeString(notOurs.resolve("photo.png"), "x");
+    Files.writeString(notOurs.resolve("journal.json"), "{\"state\":\"done\"}");
 
     tutorial.now = tutorial.now.plusSeconds(3 * 86400);
     run();
-    assertEquals(List.of(notOurs, first, foreign), days());
+    assertEquals(List.of(noJournal, notOurs, first, foreign), days());
 
     tutorial.now = tutorial.now.plusSeconds(1);
     assertNull(run().problem());
-    assertEquals(List.of(notOurs, foreign), days());
+    assertEquals(List.of(noJournal, notOurs, foreign), days());
   }
 
   @Test
@@ -374,8 +377,10 @@ class DailyResetTest {
     Files.createDirectories(day);
     Files.writeString(day.resolve("journal.json"), "{\"state\":\"started\",\"moved\":[\"" + FakeTutorial.FACTION + "\"],\"put\":[]}");
     assertThrows(DailyReset.MixedFiles.class, this::run);
-    Files.writeString(day.resolve("journal.json"), "not a journal");
-    assertThrows(DailyReset.MixedFiles.class, this::run);
+    for (String broken : List.of("not a journal", "{}", "{\"state\":\"dnoe\",\"moved\":[],\"put\":[]}")) {
+      Files.writeString(day.resolve("journal.json"), broken);
+      assertThrows(DailyReset.MixedFiles.class, this::run, broken);
+    }
     // but on Main even this touches and stops nothing
     tutorial.world("TFMC_Map", 25564);
     assertTrue(run().problem().contains("TFMC_Map"));
@@ -391,6 +396,8 @@ class DailyResetTest {
       var stop = assertThrows(DailyReset.MixedFiles.class, () -> tutorial.reset().run(on, false));
       assertTrue(stop.getCause().getMessage().contains("tutorial-server.txt is missing"));
     }
+    Files.writeString(tutorial.server.resolve("server.properties"), "level-name=\\u00zz");
+    assertThrows(DailyReset.MixedFiles.class, this::run);
     Files.delete(tutorial.server.resolve("server.properties"));
     assertThrows(DailyReset.MixedFiles.class, this::run);
     before.remove("server.properties");
@@ -446,6 +453,19 @@ class DailyResetTest {
     assertThrows(DailyReset.MixedFiles.class, this::run);
     assertTrue(Files.exists(outside.resolve("journal.json")));
     assertTrue(Files.exists(day.resolve("journal.json")));
+    Files.delete(tutorial.server.resolve("TFMC_S2/poi"));
+
+    // links in the reset's own folder: a half-done reset is undone without writing through them, then nothing goes on
+    halfReset("[]", "[\"" + FakeTutorial.FACTION + "\"]");
+    tutorial.write(FakeTutorial.FACTION, "half");
+    Files.writeString(outside.resolve("keep"), "keep");
+    Files.createSymbolicLink(day.resolve("journal.json.part"), outside.resolve("keep"));
+    Path objects = tutorial.server.resolve("tutorial-reset/objects");
+    Files.move(objects, objects.resolveSibling("moved"));
+    Files.createSymbolicLink(objects, objects.resolveSibling("moved"));
+    assertTrue(run().problem().contains("objects is a link"));
+    assertFalse(Files.exists(tutorial.server.resolve(FakeTutorial.FACTION)));
+    assertEquals("keep", Files.readString(outside.resolve("keep")));
   }
 
   // ---- save and undo ----
@@ -504,6 +524,14 @@ class DailyResetTest {
     assertEquals("second city", tutorial.read(MapData.CITY));
     assertNull(copies.request());
     assertNull(run().problem());
+  }
+
+  @Test
+  void aVersionThatSaysItIsAnotherIsRefused() throws IOException {
+    tutorial.wreck();
+    Files.copy(version(1), version(2));
+    Files.writeString(tutorial.server.resolve("tutorial-reset/current"), "2");
+    refuses("clean copy 2 says it is 1");
   }
 
   @Test

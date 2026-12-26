@@ -62,7 +62,9 @@ final class CleanCopies {
     Version version(int number) throws IOException {
         Path file = folder.resolve("versions/" + number + ".json");
         if (!Files.isRegularFile(file)) throw new Refused("there is no clean copy " + number);
-        return read(file, Version.class);
+        Version version = read(file, Version.class);
+        if (version.version() != number) throw new Refused("clean copy " + number + " says it is " + version.version());
+        return version;
     }
 
     void use(int number) throws IOException {
@@ -144,6 +146,8 @@ final class CleanCopies {
             Path object = object(file.getValue().sha256());
             if (!Files.exists(object)) copy(server.resolve(file.getKey()), object, file.getValue().sha256());
         }
+        for (Entry entry : files.values()) syncFolder(object(entry.sha256()).getParent());
+        syncFolder(folder.resolve("objects"));
         check(next, worldId);
         write(folder.resolve("versions/" + number + ".json"), GSON.toJson(next));
         use(number);
@@ -162,7 +166,9 @@ final class CleanCopies {
     static void copy(Path from, Path to, String sha256) throws IOException {
         Files.createDirectories(to.getParent());
         Path part = to.resolveSibling(to.getFileName() + ".part");
-        try (HashingOutputStream out = new HashingOutputStream(Hashing.sha256(), Files.newOutputStream(part))) {
+        Files.deleteIfExists(part);
+        try (HashingOutputStream out = new HashingOutputStream(Hashing.sha256(),
+                Files.newOutputStream(part, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE))) {
             Files.copy(from, out);
             if (!out.hash().toString().equals(sha256)) throw new IOException(from + " changed while it was copied");
         }
@@ -174,11 +180,17 @@ final class CleanCopies {
     static void write(Path file, String text) throws IOException {
         Files.createDirectories(file.getParent());
         Path part = file.resolveSibling(file.getFileName() + ".part");
-        Files.writeString(part, text);
+        // Always a new file: a link with this name must not be written through
+        Files.deleteIfExists(part);
+        Files.writeString(part, text, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
         sync(part, StandardOpenOption.WRITE);
         Files.move(part, file, StandardCopyOption.ATOMIC_MOVE);
-        // The new name, and every rename before it, is on disk only after this. Windows can't, and only tests run there.
-        if (File.separatorChar == '/') sync(file.getParent(), StandardOpenOption.READ);
+        syncFolder(file.getParent());
+    }
+
+    /** New, renamed and deleted names in a folder are on disk only after this. Windows can't, and only tests run there. */
+    static void syncFolder(Path folder) throws IOException {
+        if (File.separatorChar == '/') sync(folder, StandardOpenOption.READ);
     }
 
     private static void sync(Path file, StandardOpenOption how) throws IOException {

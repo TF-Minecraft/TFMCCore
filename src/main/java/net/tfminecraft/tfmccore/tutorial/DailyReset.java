@@ -106,15 +106,15 @@ final class DailyReset {
         long began = System.nanoTime();
         String at = LocalDateTime.now(clock).withNano(0).toString();
         try {
-            if (!on && !Files.exists(days)) return null;
-            Properties properties = notMain();
+            if (!on && Files.notExists(days)) return null;
+            notMain();
             if (worldsLoaded) throw new Refused("the worlds are already loaded; only a restart can reset the map");
-            for (String own : List.of("days", "objects", "versions")) MapData.noLinks(server, FOLDER + "/" + own);
-            boolean repaired = repair(properties);
+            boolean repaired = repair();
             if (!on) {
                 return repaired ? new Report(at, 0, 0, 0, 0, 0, millis(began), true, "the daily reset is switched off") : null;
             }
-            String worldId = rightServer(properties);
+            String worldId = rightServer();
+            for (String own : List.of("objects", "versions")) MapData.noLinks(server, FOLDER + "/" + own);
             String problem = planned(worldId, at);
             CleanCopies.Version clean = copies.version(copies.current());
             copies.check(clean, worldId);
@@ -128,24 +128,31 @@ final class DailyReset {
     }
 
     /** Lock 4. It comes before everything else, so nothing here can ever change or stop Main. */
-    private Properties notMain() throws IOException {
-        Properties properties = new Properties();
-        Path file = server.resolve("server.properties");
-        if (Files.exists(file)) {
-            try (var in = Files.newBufferedReader(file)) {
-                properties.load(in);
-            }
+    private void notMain() throws Refused {
+        // Not being able to tell counts as there
+        boolean main = !Files.notExists(server.resolve(MAIN_WORLD));
+        try {
+            main |= properties().getProperty("level-name", "").equalsIgnoreCase(MAIN_WORLD);
+        } catch (IOException | RuntimeException unreadable) {
+            // rightServer() refuses for the same reason, but a half-done reset must be looked for first
         }
-        if (properties.getProperty("level-name", "").equalsIgnoreCase(MAIN_WORLD) || Files.exists(server.resolve(MAIN_WORLD)))
-            throw new Refused("this server has " + MAIN_WORLD);
+        if (main) throw new Refused("this server has " + MAIN_WORLD);
+    }
+
+    private Properties properties() throws IOException {
+        Properties properties = new Properties();
+        try (var in = Files.newBufferedReader(server.resolve("server.properties"))) {
+            properties.load(in);
+        }
         return properties;
     }
 
     /** Undoes what was cut off. The files are a mix until then, so not being allowed to is no way out. */
-    private boolean repair(Properties properties) throws MixedFiles {
+    private boolean repair() throws IOException {
+        MapData.noLinks(server, FOLDER + "/days");
         try {
             List<Path> unfinished = days().reversed().stream().filter(day -> STARTED.equals(state(day))).toList();
-            if (!unfinished.isEmpty()) rightServer(properties);
+            if (!unfinished.isEmpty()) rightServer();
             for (Path day : unfinished) undo(day);
             return !unfinished.isEmpty();
         } catch (MixedFiles mixed) {
@@ -156,7 +163,8 @@ final class DailyReset {
     }
 
     /** Locks 3 and 5, and that nothing uses the files yet. Returns the world's ID. */
-    private String rightServer(Properties properties) throws IOException {
+    private String rightServer() throws IOException {
+        Properties properties = properties();
         String world = properties.getProperty("level-name", "");
         if (!world.equals(MapData.WORLD)) throw new Refused("this server's world is " + world);
         Path marker = server.resolve(MARKER);
@@ -182,9 +190,9 @@ final class DailyReset {
                 copies.save(server, worldId, request.by(), at, spare);
             } else {
                 try {
-                    CleanCopies.Version before = copies.version(copies.version(request.from()).parent());
-                    copies.check(before, worldId);
-                    copies.use(before.version());
+                    int before = copies.version(request.from()).parent();
+                    copies.check(copies.version(before), worldId);
+                    copies.use(before);
                 } catch (Refused damaged) {
                     problem = "the undo was cancelled, the clean copy stays the same: " + damaged.getMessage();
                 }
@@ -221,6 +229,7 @@ final class DailyReset {
                 String sha256 = clean.files().get(file).sha256();
                 CleanCopies.copy(copies.object(sha256), day.resolve("new").resolve(file), sha256);
             }
+            sync(put.stream().map(file -> day.resolve("new").resolve(file)));
             swap(day, new Journal(STARTED, moved, put), clean);
         }
         try {
@@ -241,6 +250,7 @@ final class DailyReset {
             for (String folder : MapData.FOLDERS) Files.createDirectories(server.resolve(folder));
             SortedMap<String, Long> now = MapData.live(server);
             if (!now.keySet().equals(clean.files().keySet())) throw new IOException("the files are not the clean ones");
+            sync(touched(day, journal));
             journal(day, new Journal(DONE, journal.moved(), journal.put()));
         } catch (Throwable failed) {
             undo(day);
@@ -252,6 +262,7 @@ final class DailyReset {
     private void undo(Path day) throws MixedFiles {
         try {
             Journal journal = CleanCopies.read(day.resolve("journal.json"), Journal.class);
+            if (!STARTED.equals(journal.state())) throw new IOException("unknown state " + journal.state());
             for (String file : Sets.union(journal.moved(), journal.put())) {
                 if (!MapData.allowed(file) && !MapData.ABSENT.contains(file)) throw new IOException("not a file of the map: " + file);
                 MapData.noLinks(server, file);
@@ -265,6 +276,7 @@ final class DailyReset {
             for (String file : journal.put()) {
                 if (!journal.moved().contains(file)) Files.deleteIfExists(server.resolve(file));
             }
+            sync(touched(day, journal));
             journal(day, new Journal(UNDONE, journal.moved(), journal.put()));
         } catch (IOException | RuntimeException failed) {
             throw new MixedFiles(day, failed);
@@ -277,6 +289,20 @@ final class DailyReset {
         Files.move(from, to, StandardCopyOption.ATOMIC_MOVE);
     }
 
+    private Stream<Path> touched(Path day, Journal journal) {
+        return Stream.concat(Stream.concat(journal.moved().stream(), journal.put().stream()).map(server::resolve),
+                journal.moved().stream().map(file -> day.resolve("old").resolve(file)));
+    }
+
+    /** The journal may say that files changed place only after the disk knows it: this covers all folders above them. */
+    private void sync(Stream<Path> files) throws IOException {
+        Set<Path> folders = new TreeSet<>();
+        files.forEach(file -> {
+            for (Path folder = file.getParent(); folder.startsWith(server); folder = folder.getParent()) folders.add(folder);
+        });
+        for (Path folder : folders) if (Files.exists(folder)) CleanCopies.syncFolder(folder);
+    }
+
     // ---- the kept days ----
 
     private void journal(Path day, Journal journal) throws IOException {
@@ -284,25 +310,28 @@ final class DailyReset {
     }
 
     private List<Path> days() throws IOException {
-        if (!Files.isDirectory(days)) return List.of();
+        if (Files.notExists(days)) return List.of();
         try (Stream<Path> found = Files.list(days)) {
             return found.filter(day -> day.getFileName().toString().matches("\\d{8}-\\d{6}")
                     && Files.isDirectory(day, LinkOption.NOFOLLOW_LINKS)).sorted().toList();
         }
     }
 
-    /** A journal that cannot be read counts as started: {@link #undo} then stops the server. */
+    /** A journal that says nothing known counts as started: {@link #undo} then stops the server. Without one it is none of ours. */
     private static String state(Path day) {
         Path journal = day.resolve("journal.json");
+        if (Files.notExists(journal)) return "";
         try {
-            return Files.exists(journal) ? CleanCopies.read(journal, Journal.class).state() : PREPARING;
+            String state = CleanCopies.read(journal, Journal.class).state();
+            return Set.of(PREPARING, DONE, UNDONE).contains(state) ? state : STARTED;
         } catch (IOException | RuntimeException unreadable) {
             return STARTED;
         }
     }
 
-    /** Whether the folder holds only what a reset puts there. */
+    /** Whether a reset made this folder, and nobody put anything next to its files. */
     private static boolean ours(Path day) throws IOException {
+        if (state(day).isEmpty()) return false;
         try (Stream<Path> inside = Files.list(day)) {
             return inside.allMatch(file -> file.getFileName().toString().matches("new|old|journal\\.json(\\.part)?"));
         }
