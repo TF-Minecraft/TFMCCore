@@ -97,7 +97,8 @@ class TextsTest {
     }
     // File names, a permission and a setting that look like keys.
     used.removeAll(Set.of(
-        "pack.loading", "pack.mcmeta", "pack.png", "stats.db", "stats.yml", "tfmc.helper", "tfmc.yml"));
+        "pack.loading", "pack.mcmeta", "pack.png", "stats.db", "stats.yml", "tfmc.helper", "tfmc.yml",
+        "tutorial.yml"));
     assertEquals(keys(), used);
     assertEquals(List.of(), Texts.problems());
   }
@@ -124,7 +125,7 @@ class TextsTest {
       assertEquals(bar, message.type() == MessageType.DENIED, key);
       // None of these texts ever had a sound.
       if (message.type() == MessageType.ERROR) assertEquals("none", yaml.getString(key + ".sound"), key);
-      boolean staff = key.startsWith("staff.") || key.equals("pack.oversized");
+      boolean staff = key.startsWith("staff.") || key.startsWith("tutorial.") || key.equals("pack.oversized");
       assertEquals(staff, message.type() == MessageType.STAFF, key);
       assertFalse(message.plain().contains("TFMCCore"), key);
     }

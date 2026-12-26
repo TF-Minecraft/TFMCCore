@@ -294,7 +294,11 @@ class PluginLifecycleCoverageTest {
       assertNull(TFMCCore.getStoneListener());
       rig.plugin.onDisable();
 
+      // No tutorial.yml, as on Main: the map reset and /tutorial do not exist
+      rig.plugin.onLoad();
       rig.plugin.onEnable();
+      assertTrue(rig.listeners.stream().noneMatch(net.tfminecraft.tfmccore.tutorial.TutorialServer.class::isInstance));
+      verify(rig.lifecycle, times(1)).registerEventHandler(any(io.papermc.paper.plugin.lifecycle.event.types.LifecycleEventType.Prioritizable.class), any());
 
       assertSame(rig.plugin, TFMCCore.getInstance());
       StoneItems stones = TFMCCore.getStoneItems();

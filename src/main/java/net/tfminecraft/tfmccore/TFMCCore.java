@@ -61,6 +61,7 @@ import net.tfminecraft.tfmccore.tfmc.TfmcCommand;
 import net.tfminecraft.tfmccore.tfmc.TfmcCreditsRoster;
 import net.tfminecraft.tfmccore.tfmc.TfmcConfig;
 import net.tfminecraft.tfmccore.tfmc.TfmcCooldowns;
+import net.tfminecraft.tfmccore.tutorial.TutorialServer;
 import net.tfminecraft.tfmccore.whistle.WhistleConfigLoader;
 import net.tfminecraft.tfmccore.whistle.WhistleListener;
 import net.tfminecraft.tfmccore.xaero.XaeroFairPlayListener;
@@ -99,6 +100,13 @@ public class TFMCCore extends JavaPlugin{
     private MaxHealthRounder maxHealth;
     private SoulSandStride soulSand;
     private WoundedHealing wounded;
+    private TutorialServer tutorial;
+
+    /** Before the worlds and the other plugins open their files. Does nothing on a server without tutorial.yml. */
+    @Override
+    public void onLoad() {
+        tutorial = TutorialServer.load(this);
+    }
 
     @Override
     public void onEnable() {
@@ -172,6 +180,7 @@ public class TFMCCore extends JavaPlugin{
         getCommand("silentpermission").setTabCompleter(silentPermission);
         startGuideSearch();
         registerTfmcCommand();
+        if (tutorial != null) tutorial.enable();
     }
 
     private void startGuideSearch() {

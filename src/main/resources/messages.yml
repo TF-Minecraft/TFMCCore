@@ -236,3 +236,64 @@ staff:
   problem:
     type: staff
     text: "<muted>{problem}"
+
+# Staff only: /tutorial on the Tutorial server. No other server has a tutorial.yml, so these are shown nowhere else.
+tutorial:
+  usage:
+    type: staff
+    text: "Usage: <accent>/tutorial status</accent>, <accent>edit</accent>, <accent>save all</accent> or <accent>undo</accent>."
+  edit-on:
+    type: staff
+    text: "Edit mode is <val>on</val>. The map goes back to its clean copy at the next restart, so save your work with <accent>/tutorial save all</accent>."
+  edit-off:
+    type: staff
+    text: "Edit mode is <val>off</val>."
+  # After leaving edit mode, and when a builder comes back, while no save is planned.
+  unsaved:
+    type: staff
+    text: "<warning>No save is planned. What you built is gone after the next restart, unless you use <accent>/tutorial save all</accent>."
+  save-warning:
+    type: staff
+    text: "<warning>This makes the whole map, factions, shops and vehicles as they are at the next restart the new clean copy. That includes everything today's <val>{count}</val> visitors changed. Type <accent>/tutorial save all confirm</accent> to go on."
+  save-planned:
+    type: staff
+    text: "<success>The map will be saved at the next restart, before the reset. <accent>/tutorial undo</accent> cancels that."
+  undo-planned:
+    type: staff
+    text: "<success>The map goes back to clean copy <val>{version}</val> at the next restart. <accent>/tutorial undo</accent> cancels that."
+  undo-nothing:
+    type: staff
+    text: "<error>There is no older clean copy."
+  plan-cancelled:
+    type: staff
+    text: "Cancelled. The next restart puts back the current clean copy."
+  failed:
+    type: staff
+    text: "<error>That did not work: {reason}"
+  status-header:
+    type: staff
+    text: "<accent>Tutorial map"
+  status-reset:
+    type: staff
+    text: "Last reset: <val>{time}</val> UTC, clean copy <val>{version}</val>, <val>{files}</val> files changed."
+  status-failed:
+    type: staff
+    text: "<error>Not reset on <val>{time}</val> UTC: {reason}"
+  status-off:
+    type: staff
+    text: "<warning>The daily reset is switched off."
+  status-copy:
+    type: staff
+    text: "Clean copy <val>{version}</val>, saved <val>{time}</val> UTC by <val>{player}</val>."
+  status-save:
+    type: staff
+    text: "Next restart: the map is saved first, asked by <val>{player}</val>."
+  status-undo:
+    type: staff
+    text: "Next restart: back to the clean copy before this one, asked by <val>{player}</val>."
+  status-visitors:
+    type: staff
+    text: "Visitors since the restart: <val>{count}</val>"
+  status-builders:
+    type: staff
+    text: "In edit mode: <val>{players}</val>"
