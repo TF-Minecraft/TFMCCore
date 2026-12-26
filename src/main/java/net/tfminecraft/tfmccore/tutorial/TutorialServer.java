@@ -1,0 +1,214 @@
+package net.tfminecraft.tfmccore.tutorial;
+
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Path;
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.locks.LockSupport;
+import java.util.function.IntConsumer;
+import java.util.logging.Level;
+
+import org.bukkit.command.CommandSender;
+import org.bukkit.configuration.InvalidConfigurationException;
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.plugin.java.JavaPlugin;
+
+import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
+import net.tfminecraft.tfmccore.Texts;
+
+/**
+ * What TFMCCore does only on the Tutorial server: the daily reset and {@code /tutorial}. It is switched on by
+ * {@code tutorial.yml}, which no other server has. Without that file nothing here runs and nothing is registered.
+ */
+public final class TutorialServer implements Listener {
+    static final String CONFIG = "tutorial.yml";
+    private static final long SPARE = 5L << 30;
+
+    private final JavaPlugin plugin;
+    private final CleanCopies copies;
+    private final DailyReset.Report report;
+    private final Clock clock;
+    private final Map<UUID, String> builders = new LinkedHashMap<>();
+    private final Set<UUID> visitors = new HashSet<>();
+
+    TutorialServer(JavaPlugin plugin, CleanCopies copies, DailyReset.Report report, Clock clock) {
+        this.plugin = plugin;
+        this.copies = copies;
+        this.report = report;
+        this.clock = clock;
+    }
+
+    /** Call this from {@code onLoad}, before the worlds. Returns null when this isn't the Tutorial server. */
+    public static TutorialServer load(JavaPlugin plugin) {
+        return load(plugin, Path.of("/proc/self/fd"), DailyReset.utc(), SPARE, Runtime.getRuntime()::halt);
+    }
+
+    static TutorialServer load(JavaPlugin plugin, Path openFiles, Clock clock, long spare, IntConsumer halt) {
+        File file = new File(plugin.getDataFolder(), CONFIG);
+        if (!file.exists()) return null;
+        try {
+            YamlConfiguration config = new YamlConfiguration();
+            config.load(file);
+            boolean enabled = config.getBoolean("enabled");
+            // The files have to go by the names the system knows them by, or an open one would not be recognised
+            Path server = plugin.getServer().getWorldContainer().toPath().toRealPath();
+            DailyReset reset = new DailyReset(server, openFiles, clock, spare);
+            DailyReset.Report report = reset.run(enabled && config.getBoolean("daily-reset"),
+                    !plugin.getServer().getWorlds().isEmpty());
+            if (report != null) log(plugin, report);
+            return enabled ? new TutorialServer(plugin, reset.copies, report, clock) : null;
+        } catch (DailyReset.MixedFiles mixed) {
+            plugin.getLogger().log(Level.SEVERE, "The server stops now, so nobody plays on a broken map. Free the disk or fix"
+                    + " the cause, then start again: the start puts the old files back first.", mixed);
+            LockSupport.parkNanos(1_000_000_000L); // the log is written by another thread
+            halt.accept(1);
+        } catch (IOException | InvalidConfigurationException | RuntimeException failed) {
+            plugin.getLogger().log(Level.SEVERE, CONFIG + " could not be used: the map is not reset and /tutorial is off", failed);
+        }
+        return null;
+    }
+
+    private static void log(JavaPlugin plugin, DailyReset.Report report) {
+        if (report.repaired()) plugin.getLogger().warning("The last map reset was cut off. The old files are back.");
+        if (report.version() > 0) {
+            plugin.getLogger().info(String.format(java.util.Locale.ROOT,
+                    "Map reset to clean copy %d: %d files put back, %d removed, %.1f MB written, %.1f s (%.1f s to compare)",
+                    report.version(), report.replaced(), report.removed(), report.bytes() / 1048576.0,
+                    report.millis() / 1000.0, report.checkMillis() / 1000.0));
+        }
+        if (report.problem() != null) {
+            plugin.getLogger().severe((report.version() > 0 ? "Map reset: " : "THE MAP WAS NOT RESET: ") + report.problem());
+        }
+    }
+
+    /** Call this from {@code onEnable}. */
+    public void enable() {
+        TutorialCommand command = new TutorialCommand(this);
+        plugin.getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS,
+                event -> event.registrar().register(command.build(), TutorialCommand.DESCRIPTION));
+        plugin.getServer().getPluginManager().registerEvents(this, plugin);
+    }
+
+    @EventHandler
+    public void onJoin(PlayerJoinEvent event) {
+        Player player = event.getPlayer();
+        visitors.add(player.getUniqueId());
+        if (builders.containsKey(player.getUniqueId())) remind(player);
+    }
+
+    // ---- the commands ----
+
+    /** Edit mode on or off. It reminds a builder that unsaved work is gone after the restart. */
+    void edit(Player player) {
+        if (builders.remove(player.getUniqueId()) == null) {
+            builders.put(player.getUniqueId(), player.getName());
+            Texts.send(player, "tutorial.edit-on");
+        } else {
+            Texts.send(player, "tutorial.edit-off");
+            remind(player);
+        }
+    }
+
+    private void remind(Player player) {
+        attempt(player, () -> {
+            CleanCopies.Request planned = copies.request();
+            if (planned == null || !planned.action().equals(CleanCopies.Request.SAVE)) Texts.send(player, "tutorial.unsaved");
+        });
+    }
+
+    void save(CommandSender sender, boolean confirmed) {
+        if (!confirmed) {
+            Texts.send(sender, "tutorial.save-warning", "count", visitors.size());
+            return;
+        }
+        attempt(sender, () -> {
+            plan(sender, CleanCopies.Request.SAVE);
+            Texts.send(sender, "tutorial.save-planned");
+        });
+    }
+
+    /** Forgets what is planned for the next restart, or plans to go back to the clean copy before this one. */
+    void undo(CommandSender sender) {
+        attempt(sender, () -> {
+            if (copies.request() != null) {
+                copies.request(null);
+                plugin.getLogger().info(sender.getName() + " cancelled the planned save or undo");
+                Texts.send(sender, "tutorial.plan-cancelled");
+                return;
+            }
+            int current = copies.current();
+            int before = current == 0 ? 0 : copies.version(current).parent();
+            if (before == 0) {
+                Texts.send(sender, "tutorial.undo-nothing");
+                return;
+            }
+            plan(sender, CleanCopies.Request.UNDO);
+            Texts.send(sender, "tutorial.undo-planned", "version", before);
+        });
+    }
+
+    private void plan(CommandSender sender, String action) throws IOException {
+        copies.request(new CleanCopies.Request(action, copies.current(), sender.getName(), now()));
+        plugin.getLogger().info(sender.getName() + " planned for the next restart: " + action);
+    }
+
+    void status(CommandSender sender) {
+        attempt(sender, () -> {
+            Texts.send(sender, "tutorial.status-header");
+            if (report == null) {
+                Texts.send(sender, "tutorial.status-off");
+            } else if (report.version() == 0) {
+                Texts.send(sender, "tutorial.status-failed", "time", time(report.at()), "reason", report.problem());
+            } else {
+                Texts.send(sender, "tutorial.status-reset", "time", time(report.at()), "version", report.version(),
+                        "files", report.replaced() + report.removed());
+            }
+            int current = copies.current();
+            if (current > 0) {
+                CleanCopies.Version copy = copies.version(current);
+                Texts.send(sender, "tutorial.status-copy", "version", current, "time", time(copy.created()), "player", copy.by());
+            }
+            CleanCopies.Request planned = copies.request();
+            if (planned != null) {
+                Texts.send(sender, planned.action().equals(CleanCopies.Request.SAVE) ? "tutorial.status-save" : "tutorial.status-undo",
+                        "player", planned.by());
+            }
+            Texts.send(sender, "tutorial.status-visitors", "count", visitors.size());
+            if (!builders.isEmpty()) {
+                Texts.send(sender, "tutorial.status-builders", "players", String.join(", ", builders.values()));
+            }
+        });
+    }
+
+    private interface Step {
+        void run() throws IOException;
+    }
+
+    private void attempt(CommandSender sender, Step step) {
+        try {
+            step.run();
+        } catch (IOException | RuntimeException failed) {
+            plugin.getLogger().log(Level.WARNING, "/tutorial failed", failed);
+            Texts.send(sender, "tutorial.failed", "reason", failed.getMessage());
+        }
+    }
+
+    private String now() {
+        return LocalDateTime.now(clock).withNano(0).toString();
+    }
+
+    /** 2026-12-27T08:00:12 as 2026-12-27 08:00. */
+    private static String time(String at) {
+        return at.substring(0, 16).replace('T', ' ');
+    }
+}

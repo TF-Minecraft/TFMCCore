@@ -1,0 +1,299 @@
+package net.tfminecraft.tfmccore.tutorial;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import io.papermc.paper.command.brigadier.CommandSourceStack;
+import io.papermc.paper.command.brigadier.Commands;
+import io.papermc.paper.plugin.lifecycle.event.LifecycleEventManager;
+import io.papermc.paper.plugin.lifecycle.event.handler.LifecycleEventHandler;
+import io.papermc.paper.plugin.lifecycle.event.registrar.ReloadableRegistrarEvent;
+import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEventType;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Clock;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.logging.Handler;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
+import net.tfminecraft.tfmccore.testsupport.Said;
+import org.bukkit.Server;
+import org.bukkit.World;
+import org.bukkit.command.CommandSender;
+import org.bukkit.command.ConsoleCommandSender;
+import org.bukkit.entity.Player;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.plugin.Plugin;
+import org.bukkit.plugin.PluginManager;
+import org.bukkit.plugin.java.JavaPlugin;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.api.io.TempDir;
+import org.mockito.ArgumentCaptor;
+
+class TutorialServerTest {
+  private static final String CONFIG = "plugins/TFMCCore/tutorial.yml";
+  private static final String UNSAVED =
+      "No save is planned. What you built is gone after the next restart, unless you use /tutorial save all.";
+
+  @RegisterExtension final Said said = new Said();
+  @TempDir Path directory;
+  private final JavaPlugin plugin = mock(JavaPlugin.class);
+  private final Server server = mock(Server.class);
+  private final List<String> log = new ArrayList<>();
+  private final List<Integer> halted = new ArrayList<>();
+  private final Player player = mock(Player.class);
+  private final Set<String> permissions = new HashSet<>(Set.of(TutorialCommand.EDIT, TutorialCommand.SAVE, TutorialCommand.STATUS));
+  private FakeTutorial tutorial;
+
+  @BeforeEach
+  void setUp() throws IOException {
+    tutorial = new FakeTutorial(directory.toRealPath().resolve("server")).saved();
+    Logger logger = Logger.getAnonymousLogger();
+    logger.setUseParentHandlers(false);
+    logger.addHandler(new Handler() {
+      @Override public void publish(LogRecord record) { log.add(record.getLevel() + " " + record.getMessage()); }
+      @Override public void flush() {}
+      @Override public void close() {}
+    });
+    when(plugin.getLogger()).thenReturn(logger);
+    when(plugin.getServer()).thenReturn(server);
+    when(plugin.getDataFolder()).thenReturn(tutorial.server.resolve("plugins/TFMCCore").toFile());
+    when(server.getWorldContainer()).thenReturn(tutorial.server.toFile());
+    when(player.getName()).thenReturn("Builder");
+    when(player.getUniqueId()).thenReturn(UUID.randomUUID());
+    when(player.hasPermission(anyString())).thenAnswer(call -> permissions.contains(call.<String>getArgument(0)));
+  }
+
+  private TutorialServer load() {
+    return TutorialServer.load(plugin, directory.resolve("none"), Clock.fixed(tutorial.now, ZoneOffset.UTC), 0, halted::add);
+  }
+
+  private TutorialServer on() throws IOException {
+    tutorial.write(CONFIG, "enabled: true\ndaily-reset: true\n");
+    return load();
+  }
+
+  private static void run(TutorialServer on, CommandSender sender, String command) throws CommandSyntaxException {
+    CommandDispatcher<CommandSourceStack> dispatcher = new CommandDispatcher<>();
+    dispatcher.getRoot().addChild(new TutorialCommand(on).build());
+    CommandSourceStack source = mock(CommandSourceStack.class);
+    when(source.getSender()).thenReturn(sender);
+    dispatcher.execute(command, source);
+  }
+
+  private List<String> says(TutorialServer on, String command) throws CommandSyntaxException {
+    run(on, player, command);
+    return said.only(player);
+  }
+
+  // ---- lock 1 ----
+
+  @Test
+  void lock1WithoutTheFileNothingHappensAtAll() throws IOException {
+    tutorial.wreck();
+    Map<String, String> before = tutorial.files();
+    assertNull(TutorialServer.load(plugin));
+    assertEquals(before, tutorial.files());
+    assertEquals(List.of(), log);
+    verify(plugin, never()).getServer();
+  }
+
+  @Test
+  void lock1OnlyARealYesSwitchesItOn() throws IOException {
+    tutorial.wreck();
+    for (String config : List.of("", "enabled: false\ndaily-reset: true\n", "enabled: 'true'\ndaily-reset: true\n", "daily-reset: true\n")) {
+      tutorial.write(CONFIG, config);
+      Map<String, String> before = tutorial.files();
+      assertNull(load());
+      assertEquals(before, tutorial.files());
+      assertEquals(List.of(), log);
+    }
+    for (String config : List.of("enabled: true\n", "enabled: true\ndaily-reset: false\n", "enabled: true\ndaily-reset: 1\n")) {
+      tutorial.write(CONFIG, config);
+      Map<String, String> before = tutorial.files();
+      assertNotNull(load());
+      assertEquals(before, tutorial.files());
+      assertEquals(List.of(), log);
+    }
+    tutorial.write(CONFIG, "enabled: [true\n");
+    Map<String, String> before = tutorial.files();
+    assertNull(load());
+    assertEquals(before, tutorial.files());
+    assertTrue(log.getFirst().startsWith("SEVERE tutorial.yml could not be used"), log.toString());
+  }
+
+  // ---- the start ----
+
+  @Test
+  void theStartResetsAndLogsWhatItDid() throws IOException {
+    tutorial.wreck();
+    assertNotNull(on());
+    assertEquals("clean city", tutorial.read(MapData.CITY));
+    assertEquals(1, log.size());
+    assertTrue(log.getFirst().startsWith("INFO Map reset to clean copy 1: 3 files put back, 5 removed, 0.0 MB written, "), log.toString());
+  }
+
+  @Test
+  void aRefusedResetLogsOneClearErrorAndTheServerGoesOn() throws IOException {
+    tutorial.wreck();
+    Files.delete(tutorial.server.resolve("tutorial-server.txt"));
+    assertNotNull(on());
+    assertEquals(List.of("SEVERE THE MAP WAS NOT RESET: tutorial-server.txt is missing in the server folder"), log);
+    assertEquals(List.of(), halted);
+  }
+
+  @Test
+  void aPluginReloadCannotResetTheMap() throws IOException {
+    tutorial.wreck();
+    when(server.getWorlds()).thenReturn(List.of(mock(World.class)));
+    on();
+    assertEquals("wrecked city", tutorial.read(MapData.CITY));
+    assertTrue(log.getFirst().contains("already loaded"));
+  }
+
+  @Test
+  void aCutOffResetIsRepairedAndAnUnrepairableOneStopsTheServer() throws IOException {
+    String journal = "tutorial-reset/days/20261227-090000/journal.json";
+    tutorial.write(journal, "{\"state\":\"started\",\"moved\":[],\"put\":[\"" + FakeTutorial.FACTION + "\"]}");
+    tutorial.write(FakeTutorial.FACTION, "half");
+    tutorial.write("tutorial-reset/days/99999999-999999/x", "x");
+    on();
+    assertEquals("WARNING The last map reset was cut off. The old files are back.", log.get(0));
+    assertTrue(log.get(2).startsWith("SEVERE Map reset: the map was reset, but old files"), log.toString());
+
+    tutorial.write(journal, "{\"state\":\"started\",\"moved\":[\"" + FakeTutorial.FACTION + "\"],\"put\":[]}");
+    assertNull(on());
+    assertEquals(List.of(1), halted);
+    assertTrue(log.getLast().startsWith("SEVERE The server stops now"), log.toString());
+  }
+
+  @Test
+  @SuppressWarnings({"rawtypes", "unchecked"})
+  void theCommandAndTheListenerAreRegisteredOnlyHere() throws Exception {
+    // Paper's event types need a running server; this is the same stand-in PluginLifecycleCoverageTest uses
+    Class type = Class.forName("io.papermc.paper.plugin.lifecycle.event.types.LifecycleEventTypeProvider");
+    Object provider = mock(type, RETURNS_DEEP_STUBS);
+    var method = type.getDeclaredMethod("provider");
+    method.setAccessible(true);
+    LifecycleEventManager<Plugin> lifecycle = mock(LifecycleEventManager.class);
+    when(plugin.getLifecycleManager()).thenReturn(lifecycle);
+    PluginManager manager = mock(PluginManager.class);
+    when(server.getPluginManager()).thenReturn(manager);
+    TutorialServer on = on();
+    try (var providers = mockStatic(type)) {
+      providers.when(() -> method.invoke(null)).thenReturn(provider);
+      on.enable();
+    }
+    verify(manager).registerEvents(on, plugin);
+    ArgumentCaptor<LifecycleEventHandler> handler = ArgumentCaptor.forClass(LifecycleEventHandler.class);
+    verify(lifecycle).registerEventHandler(any(LifecycleEventType.Prioritizable.class), handler.capture());
+    ReloadableRegistrarEvent<Commands> event = mock(ReloadableRegistrarEvent.class);
+    Commands commands = mock(Commands.class);
+    when(event.registrar()).thenReturn(commands);
+    handler.getValue().run(event);
+    verify(commands).register(argThat(node -> node.getName().equals("tutorial")), eq(TutorialCommand.DESCRIPTION));
+  }
+
+  // ---- the commands ----
+
+  @Test
+  void editModeRemindsABuilderToSave() throws Exception {
+    TutorialServer on = on();
+    assertEquals(List.of("Edit mode is on. The map goes back to its clean copy at the next restart, so save your work with "
+        + "/tutorial save all."), says(on, "tutorial edit"));
+    on.onJoin(new PlayerJoinEvent(player, net.kyori.adventure.text.Component.empty()));
+    assertEquals(List.of(UNSAVED), said.only(player));
+    assertTrue(says(on, "tutorial status").contains("In edit mode: Builder"));
+    assertEquals(List.of("Edit mode is off.", UNSAVED), says(on, "tutorial edit"));
+    on.onJoin(new PlayerJoinEvent(player, net.kyori.adventure.text.Component.empty()));
+    said.nothing();
+
+    says(on, "tutorial edit");
+    says(on, "tutorial save all confirm");
+    assertEquals(List.of("Edit mode is off."), says(on, "tutorial edit"));
+    says(on, "tutorial undo");
+    says(on, "tutorial edit");
+    tutorial.reset().copies.request(new CleanCopies.Request("undo", 1, "Builder", "2026-12-28T11:00:00"));
+    assertEquals(List.of("Edit mode is off.", UNSAVED), says(on, "tutorial edit"));
+  }
+
+  @Test
+  void saveAsksFirstAndUndoCancelsOrGoesBack() throws Exception {
+    TutorialServer on = on();
+    CleanCopies copies = tutorial.reset().copies;
+    assertTrue(says(on, "tutorial save all").getFirst().startsWith("This makes the whole map"));
+    assertNull(copies.request());
+    assertEquals(List.of("The map will be saved at the next restart, before the reset. /tutorial undo cancels that."),
+        says(on, "tutorial save all confirm"));
+    assertEquals(new CleanCopies.Request("save", 1, "Builder", "2026-12-28T08:00:12"), copies.request());
+    assertTrue(says(on, "tutorial status").contains("Next restart: the map is saved first, asked by Builder."));
+    assertEquals(List.of("Cancelled. The next restart puts back the current clean copy."), says(on, "tutorial undo"));
+    assertNull(copies.request());
+    assertEquals(List.of("There is no older clean copy."), says(on, "tutorial undo"));
+
+    says(on, "tutorial save all confirm");
+    tutorial.write(MapData.CITY, "built city");
+    tutorial.now = tutorial.now.plusSeconds(60);
+    on = load();
+    assertEquals(List.of("The map goes back to clean copy 1 at the next restart. /tutorial undo cancels that."),
+        says(on, "tutorial undo"));
+    assertTrue(says(on, "tutorial status").contains("Next restart: back to the clean copy before this one, asked by Builder."));
+    tutorial.now = tutorial.now.plusSeconds(60);
+    load();
+    assertEquals("clean city", tutorial.read(MapData.CITY));
+  }
+
+  @Test
+  void statusTellsWhatTheLastResetDid() throws Exception {
+    tutorial.wreck();
+    TutorialServer on = on();
+    on.onJoin(new PlayerJoinEvent(player, net.kyori.adventure.text.Component.empty()));
+    assertEquals(List.of("Tutorial map", "Last reset: 2026-12-28 08:00 UTC, clean copy 1, 8 files changed.",
+        "Clean copy 1, saved 2026-12-27 08:00 UTC by Builder.", "Visitors since the restart: 1"), says(on, "tutorial status"));
+
+    tutorial.write(CONFIG, "enabled: true\n");
+    assertEquals("The daily reset is switched off.", says(load(), "tutorial status").get(1));
+
+    Files.delete(tutorial.server.resolve("tutorial-reset/current"));
+    on = on();
+    assertEquals(List.of("Tutorial map", "Not reset on 2026-12-28 08:00 UTC: there is no clean copy 0",
+        "Visitors since the restart: 0"), says(on, "tutorial status"));
+    assertEquals(List.of("There is no older clean copy."), says(on, "tutorial undo"));
+    tutorial.write("tutorial-reset/current", "x");
+    assertEquals(List.of("That did not work: For input string: \"x\""), says(on, "tutorial undo"));
+  }
+
+  @Test
+  void eachCommandNeedsItsPermission() throws Exception {
+    TutorialServer on = on();
+    assertEquals(List.of("Usage: /tutorial status, edit, save all or undo."), says(on, "tutorial"));
+    for (String only : List.of(TutorialCommand.EDIT, TutorialCommand.SAVE, TutorialCommand.STATUS)) {
+      permissions.clear();
+      permissions.add(only);
+      says(on, "tutorial");
+      Map<String, String> needs = Map.of("tutorial edit", TutorialCommand.EDIT, "tutorial save all", TutorialCommand.SAVE,
+          "tutorial undo", TutorialCommand.SAVE, "tutorial status", TutorialCommand.STATUS);
+      for (var command : needs.entrySet()) {
+        if (command.getValue().equals(only)) says(on, command.getKey());
+        else assertThrows(CommandSyntaxException.class, () -> run(on, player, command.getKey()), command.getKey());
+      }
+    }
+    permissions.clear();
+    assertThrows(CommandSyntaxException.class, () -> run(on, player, "tutorial"));
+    ConsoleCommandSender console = mock(ConsoleCommandSender.class);
+    when(console.hasPermission(anyString())).thenReturn(true);
+    assertThrows(CommandSyntaxException.class, () -> run(on, console, "tutorial edit"));
+  }
+}
