@@ -2,6 +2,7 @@ package net.tfminecraft.tfmccore.tutorial;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.LocalDateTime;
@@ -36,14 +37,16 @@ public final class TutorialServer implements Listener {
 
     private final JavaPlugin plugin;
     private final CleanCopies copies;
+    private final boolean resets;
     private final DailyReset.Report report;
     private final Clock clock;
     private final Map<UUID, String> builders = new LinkedHashMap<>();
     private final Set<UUID> visitors = new HashSet<>();
 
-    TutorialServer(JavaPlugin plugin, CleanCopies copies, DailyReset.Report report, Clock clock) {
+    TutorialServer(JavaPlugin plugin, CleanCopies copies, boolean resets, DailyReset.Report report, Clock clock) {
         this.plugin = plugin;
         this.copies = copies;
+        this.resets = resets;
         this.report = report;
         this.clock = clock;
     }
@@ -55,7 +58,7 @@ public final class TutorialServer implements Listener {
 
     static TutorialServer load(JavaPlugin plugin, Path openFiles, Clock clock, long spare, IntConsumer halt) {
         File file = new File(plugin.getDataFolder(), CONFIG);
-        if (!file.exists()) return null;
+        if (Files.notExists(file.toPath())) return null; // not being able to tell counts as a config that can't be read
         YamlConfiguration config = new YamlConfiguration();
         try {
             config.load(file);
@@ -68,10 +71,10 @@ public final class TutorialServer implements Listener {
             // The files have to go by the names the system knows them by, or an open one would not be recognised
             Path server = plugin.getServer().getWorldContainer().toPath().toRealPath();
             DailyReset reset = new DailyReset(server, openFiles, clock, spare);
-            DailyReset.Report report = reset.run(enabled && config.getBoolean("daily-reset"),
-                    !plugin.getServer().getWorlds().isEmpty());
+            boolean resets = enabled && config.getBoolean("daily-reset");
+            DailyReset.Report report = reset.run(resets, !plugin.getServer().getWorlds().isEmpty());
             if (report != null) log(plugin, report);
-            return enabled ? new TutorialServer(plugin, reset.copies, report, clock) : null;
+            return enabled ? new TutorialServer(plugin, reset.copies, resets, report, clock) : null;
         } catch (DailyReset.MixedFiles mixed) {
             plugin.getLogger().log(Level.SEVERE, "The server stops now, so nobody plays on a broken map. Free the disk or fix"
                     + " the cause, then start again: the start puts the old files back first.", mixed);
@@ -163,6 +166,7 @@ public final class TutorialServer implements Listener {
     }
 
     private void plan(CommandSender sender, String action) throws IOException {
+        if (!resets) throw new Refused("the daily reset is switched off, and only it saves or goes back");
         copies.request(new CleanCopies.Request(action, copies.current(), sender.getName(), now()));
         plugin.getLogger().info(sender.getName() + " planned for the next restart: " + action);
     }

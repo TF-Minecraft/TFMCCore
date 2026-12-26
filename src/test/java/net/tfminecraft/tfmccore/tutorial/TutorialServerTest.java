@@ -15,6 +15,7 @@ import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEventType;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Clock;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -38,6 +39,8 @@ import org.bukkit.plugin.PluginManager;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
@@ -145,6 +148,24 @@ class TutorialServerTest {
     Files.createDirectories(tutorial.server.resolve("server.properties"));
     assertNull(load());
     assertEquals(List.of(), halted);
+  }
+
+  @Test
+  @DisabledOnOs(OS.WINDOWS)
+  void aConfigThatCannotBeSeenStillRepairsAHalfReset() throws IOException {
+    tutorial.write(CONFIG, "enabled: true\ndaily-reset: true\n");
+    tutorial.write("tutorial-reset/days/20261227-080012/journal.json",
+        "{\"state\":\"started\",\"moved\":[],\"put\":[\"" + FakeTutorial.FACTION + "\"]}");
+    tutorial.write(FakeTutorial.FACTION, "half");
+    Path folder = tutorial.server.resolve(CONFIG).getParent();
+    Files.setPosixFilePermissions(folder, PosixFilePermissions.fromString("rw-------"));
+    try {
+      assertNull(load());
+    } finally {
+      Files.setPosixFilePermissions(folder, PosixFilePermissions.fromString("rwx------"));
+    }
+    assertFalse(Files.exists(tutorial.server.resolve(FakeTutorial.FACTION)));
+    assertTrue(log.getFirst().startsWith("SEVERE tutorial.yml could not be read"), log.toString());
   }
 
   // ---- the start ----
@@ -288,6 +309,10 @@ class TutorialServerTest {
 
     tutorial.write(CONFIG, "enabled: true\n");
     assertEquals("The daily reset is switched off.", says(load(), "tutorial status").get(1));
+    // nothing would take the save, so it isn't promised either
+    assertEquals(List.of("That did not work: the daily reset is switched off, and only it saves or goes back"),
+        says(load(), "tutorial save all confirm"));
+    assertFalse(Files.exists(tutorial.server.resolve("tutorial-reset/request.json")));
 
     Files.delete(tutorial.server.resolve("tutorial-reset/current"));
     on = on();

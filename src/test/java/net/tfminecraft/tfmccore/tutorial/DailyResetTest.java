@@ -545,6 +545,16 @@ class DailyResetTest {
   }
 
   @Test
+  void theSpaceCheckCountsEqualFilesOnce() throws IOException {
+    CleanCopies copies = tutorial.reset().copies;
+    String big = "x".repeat(4 << 20);
+    for (int i = 0; i < 8; i++) tutorial.write("TFMC_S2/region/r.9." + i + ".mca", big);
+    // 24 MB are free above the reserve: enough for the 4 MB that are stored, not for 8 times 4 MB
+    long spare = Files.getFileStore(directory).getUsableSpace() - (24 << 20);
+    assertEquals(2, copies.save(tutorial.server, MapData.WORLD_ID, "Builder", "2026-12-28T10:00:00", spare).version());
+  }
+
+  @Test
   void savingAnUnchangedMapKeepsTheVersion() throws IOException {
     tutorial.reset().copies.request(new CleanCopies.Request("save", 1, "Builder", "2026-12-28T10:00:00"));
     assertEquals(1, run().version());

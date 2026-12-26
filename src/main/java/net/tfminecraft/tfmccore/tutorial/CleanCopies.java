@@ -9,6 +9,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -140,7 +141,7 @@ final class CleanCopies {
         Version next = new Version(FORMAT, number, before, MapData.WORLD, worldId, at, by,
                 MapData.FOLDERS, MapData.ABSENT, files);
         long needed = 0;
-        for (Entry entry : files.values()) if (!Files.exists(object(entry.sha256()))) needed += entry.size();
+        for (Entry entry : new HashSet<>(files.values())) if (!Files.exists(object(entry.sha256()))) needed += entry.size();
         needSpace(needed, spare);
         for (var file : files.entrySet()) {
             Path object = object(file.getValue().sha256());
