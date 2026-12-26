@@ -471,4 +471,13 @@ class TutorialServerTest {
     assertEquals("full", TutorialServer.reason(new RuntimeException("outer", new IOException("full"))));
     assertEquals("java.lang.IllegalStateException", TutorialServer.reason(new IllegalStateException()));
   }
+
+  @Test
+  void aDamagedPlanDoesNotStopTheStart() throws Exception {
+    on();
+    Files.writeString(tutorial.server.resolve("tutorial-reset/request.json"), "not a plan");
+    log.clear();
+    says(on(), "tutorial edit");
+    assertTrue(log.contains("WARNING What is planned for the restart could not be read"), log.toString());
+  }
 }

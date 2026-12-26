@@ -166,7 +166,7 @@ public final class TutorialServer implements Listener {
         try {
             CleanCopies.Request planned = copies.request();
             savePlanned = planned != null && planned.action().equals(CleanCopies.Request.SAVE);
-        } catch (IOException unreadable) {
+        } catch (IOException | RuntimeException unreadable) {
             plugin.getLogger().log(Level.WARNING, "What is planned for the restart could not be read", unreadable);
             savePlanned = true;
         }
@@ -215,8 +215,11 @@ public final class TutorialServer implements Listener {
     void undo(CommandSender sender) {
         attempt(sender, () -> {
             if (copies.request() != null) {
-                copies.request(null);
-                readPlan();
+                try {
+                    copies.request(null);
+                } finally {
+                    readPlan(); // it may be gone even if this failed
+                }
                 plugin.getLogger().info(sender.getName() + " cancelled the planned save or undo");
                 Texts.send(sender, "tutorial.plan-cancelled");
                 return;
@@ -234,8 +237,11 @@ public final class TutorialServer implements Listener {
 
     private void plan(CommandSender sender, String action) throws IOException {
         if (!resets) throw new Refused("the daily reset is switched off, and only it saves or goes back");
-        copies.plan(action, sender.getName(), now());
-        readPlan();
+        try {
+            copies.plan(action, sender.getName(), now());
+        } finally {
+            readPlan(); // it may be planned even if this failed
+        }
         plugin.getLogger().info(sender.getName() + " planned for the next restart: " + action);
     }
 
