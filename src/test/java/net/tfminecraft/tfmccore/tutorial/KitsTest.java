@@ -222,13 +222,28 @@ class KitsTest {
   }
 
   @Test
+  void differentStackSplitsDoNotIncreaseTheLoan() throws Exception {
+    gives.put("give Visitor iron 8", List.of(item(Material.IRON_INGOT, 6, null), item(Material.IRON_INGOT, 2, null)));
+    click(0, EquipmentSlot.HAND, Action.RIGHT_CLICK_BLOCK);
+    said.only(player);
+    gives.put("give Visitor iron 8", List.of(item(Material.IRON_INGOT, 3, null), item(Material.IRON_INGOT, 5, null)));
+    later();
+    click(0, EquipmentSlot.HAND, Action.RIGHT_CLICK_BLOCK);
+    assertEquals(List.of(COMPLETE), said.only(player));
+    slots[0].setAmount(4);
+    later();
+    click(0, EquipmentSlot.HAND, Action.RIGHT_CLICK_BLOCK);
+    assertEquals(List.of("4 IRON_INGOT forge/0", "2 IRON_INGOT forge/0", "1 PAPER forge/2", "2 IRON_INGOT forge/0"), carries());
+  }
+
+  @Test
   void aSecondOutputDoesNotCountTowardsTheFirst() throws Exception {
     gives.put("give Visitor iron 8", List.of(item(Material.IRON_INGOT, 8, null), item(Material.STICK, 1, null)));
     click(0, EquipmentSlot.HAND, Action.RIGHT_CLICK_BLOCK);
     slots[0] = null;
     later();
     click(0, EquipmentSlot.HAND, Action.RIGHT_CLICK_BLOCK);
-    assertEquals(List.of("8 IRON_INGOT forge/0", "1 STICK forge/0/1", "1 PAPER forge/2"), carries());
+    assertEquals(List.of("8 IRON_INGOT forge/0", "1 STICK forge/0", "1 PAPER forge/2"), carries());
   }
 
   @Test

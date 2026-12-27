@@ -8,6 +8,7 @@ import java.util.function.Predicate;
 import java.util.logging.Level;
 
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.block.Block;
 import org.bukkit.block.Container;
@@ -70,9 +71,10 @@ final class Kits implements Listener {
         if (now - last.getOrDefault(player, 0L) < PAUSE_MILLIS) return;
         last.put(player, now);
         takeBack(player, lent -> !lent.startsWith(station.id() + "/"));
-        Map<String, Integer> has = new HashMap<>();
+        record Grant(String line, Material material) {}
+        Map<Grant, Integer> has = new HashMap<>();
         for (ItemStack item : player.getInventory().getContents()) {
-            if (lent(item) != null) has.merge(lent(item), item.getAmount(), Integer::sum);
+            if (lent(item) != null) has.merge(new Grant(lent(item), item.getType()), item.getAmount(), Integer::sum);
         }
         List<ItemStack> missing = new ArrayList<>();
         boolean failed = false;
@@ -86,11 +88,13 @@ final class Kits implements Listener {
                 failed = true;
                 continue;
             }
-            // Each output has its own slot in a command's grant, even for two custom items of the same material.
-            for (int i = 0; i < outputs.size(); i++) {
-                ItemStack item = outputs.get(i);
-                String tag = station.id() + "/" + line + (i == 0 ? "" : "/" + i);
-                int already = Math.min(has.getOrDefault(tag, 0), item.getAmount());
+            // Cooking can split the same amount of grain differently on every click.
+            String tag = station.id() + "/" + line;
+            for (ItemStack item : outputs) {
+                Grant grant = new Grant(tag, item.getType());
+                int spare = has.getOrDefault(grant, 0);
+                int already = Math.min(spare, item.getAmount());
+                has.put(grant, spare - already);
                 if (already == item.getAmount()) continue;
                 item.setAmount(item.getAmount() - already);
                 item.editPersistentDataContainer(data -> data.set(LENT, PersistentDataType.STRING, tag));
