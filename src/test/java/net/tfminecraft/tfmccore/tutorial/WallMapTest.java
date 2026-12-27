@@ -61,6 +61,13 @@ class WallMapTest {
   }
 
   @Test
+  void oversizedNamesAreClippedAndTheVisibleNameWins() {
+    String longName = "Wide".repeat(50);
+    WallMap crowded = wall(station("first", longName, longName, 100, 100), station("last", longName, longName, 100, 100));
+    assertEquals("last", crowded.at(50, 100).id());
+  }
+
+  @Test
   void aNameWithoutAnyFreePlaceIsStillShown() {
     Station[] crowd = new Station[120];
     for (int i = 0; i < crowd.length; i++) crowd[i] = station("s" + i, "Station " + i, "Town", 100, 100);

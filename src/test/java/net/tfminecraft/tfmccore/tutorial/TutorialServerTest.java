@@ -38,6 +38,7 @@ import org.bukkit.command.ConsoleCommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.CraftingInventory;
 import org.bukkit.inventory.InventoryView;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
@@ -382,6 +383,8 @@ class TutorialServerTest {
     verify(player).teleportAsync(place.capture());
     assertEquals(new Location(server.getWorld(MapData.WORLD), 11, 1, 11, 90, 5), place.getValue());
     assertEquals(List.of("There is no way there right now."), says(on, "tutorial go forge"));
+    when(player.teleportAsync(any(Location.class))).thenReturn(CompletableFuture.failedFuture(new IllegalStateException()));
+    assertEquals(List.of("There is no way there right now."), says(on, "tutorial go forge"));
     when(player.teleportAsync(any(Location.class))).thenReturn(CompletableFuture.completedFuture(true));
     assertEquals(List.of("This is Farm."), says(on, "tutorial go farm"));
     when(server.getWorld(MapData.WORLD)).thenReturn(null);
@@ -404,6 +407,13 @@ class TutorialServerTest {
     verify(inventory, never()).clear();
     assertEquals(List.of("Your bags are empty."), says(on, "tutorial empty confirm"));
     verify(inventory).clear();
+    verify(chest, never()).clear();
+    CraftingInventory grid = mock(CraftingInventory.class);
+    when(view.getTopInventory()).thenReturn(grid);
+    when(grid.getMatrix()).thenReturn(new ItemStack[4]);
+    when(grid.getHolder()).thenReturn(player);
+    says(on, "tutorial empty confirm");
+    verify(grid).clear();
   }
 
   // ---- stations ----

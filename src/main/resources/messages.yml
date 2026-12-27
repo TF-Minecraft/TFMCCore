@@ -314,6 +314,9 @@ tutorial:
   kit-complete:
     type: info
     text: "You have everything the lantern can lend you here."
+  kit-failed:
+    type: error
+    text: "The lantern could not lend you the whole kit. Please tell a helper."
   kit-no-room:
     type: error
     sound: none

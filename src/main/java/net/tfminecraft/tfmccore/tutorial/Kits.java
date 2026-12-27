@@ -75,12 +75,22 @@ final class Kits implements Listener {
             if (lent(item) != null) has.merge(lent(item), item.getAmount(), Integer::sum);
         }
         List<ItemStack> missing = new ArrayList<>();
+        boolean failed = false;
         for (int line = 0; line < station.kit().size(); line++) {
-            String tag = station.id() + "/" + line;
-            int spare = has.getOrDefault(tag, 0);
-            for (ItemStack item : given(player, station.kit().get(line))) {
-                int already = Math.min(spare, item.getAmount());
-                spare -= already;
+            List<ItemStack> outputs;
+            String command = station.kit().get(line);
+            try {
+                outputs = given(player, command);
+            } catch (CommandException ex) {
+                plugin.getLogger().log(Level.WARNING, "A tutorial kit could not be given: " + command, ex);
+                failed = true;
+                continue;
+            }
+            // Each output has its own slot in a command's grant, even for two custom items of the same material.
+            for (int i = 0; i < outputs.size(); i++) {
+                ItemStack item = outputs.get(i);
+                String tag = station.id() + "/" + line + (i == 0 ? "" : "/" + i);
+                int already = Math.min(has.getOrDefault(tag, 0), item.getAmount());
                 if (already == item.getAmount()) continue;
                 item.setAmount(item.getAmount() - already);
                 item.editPersistentDataContainer(data -> data.set(LENT, PersistentDataType.STRING, tag));
@@ -88,7 +98,8 @@ final class Kits implements Listener {
             }
         }
         boolean full = !player.getInventory().addItem(missing.toArray(ItemStack[]::new)).isEmpty();
-        Texts.send(player, full ? "tutorial.kit-no-room" : missing.isEmpty() ? "tutorial.kit-complete" : "tutorial.kit-lent");
+        Texts.send(player, full ? "tutorial.kit-no-room" : failed ? "tutorial.kit-failed"
+                : missing.isEmpty() ? "tutorial.kit-complete" : "tutorial.kit-lent");
         if (!station.note().isEmpty()) player.sendMessage(Texts.line(station.note()));
     }
 
@@ -102,10 +113,16 @@ final class Kits implements Listener {
         List<ItemStack> given = new ArrayList<>();
         inventory.clear();
         try {
-            plugin.getServer().dispatchCommand(plugin.getServer().getConsoleSender(), command.replace("%player%", player.getName()));
-            for (ItemStack item : inventory.getContents()) if (item != null) given.add(item.clone());
-        } catch (CommandException failed) {
-            plugin.getLogger().log(Level.WARNING, "A tutorial kit could not be given: " + command, failed);
+            if (!plugin.getServer().dispatchCommand(plugin.getServer().getConsoleSender(), command.replace("%player%", player.getName())))
+                throw new CommandException("Command was not handled");
+            for (ItemStack item : inventory.getContents()) {
+                if (item == null) continue;
+                // Returning a portable container would also take any personal belongings put inside it.
+                String type = item.getType().name();
+                if (type.endsWith("BUNDLE") || type.endsWith("SHULKER_BOX"))
+                    throw new CommandException("Cannot lend a portable container");
+                given.add(item.clone());
+            }
         } finally {
             inventory.setContents(own);
         }

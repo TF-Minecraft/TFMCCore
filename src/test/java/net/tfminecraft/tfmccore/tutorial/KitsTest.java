@@ -222,12 +222,32 @@ class KitsTest {
   }
 
   @Test
+  void aSecondOutputDoesNotCountTowardsTheFirst() throws Exception {
+    gives.put("give Visitor iron 8", List.of(item(Material.IRON_INGOT, 8, null), item(Material.STICK, 1, null)));
+    click(0, EquipmentSlot.HAND, Action.RIGHT_CLICK_BLOCK);
+    slots[0] = null;
+    later();
+    click(0, EquipmentSlot.HAND, Action.RIGHT_CLICK_BLOCK);
+    assertEquals(List.of("8 IRON_INGOT forge/0", "1 STICK forge/0/1", "1 PAPER forge/2"), carries());
+  }
+
+  @Test
+  void neverLendAContainerThatCouldTakePersonalItemsWithIt() throws Exception {
+    slots[0] = item(Material.DIAMOND, 1, null);
+    gives.put("give Visitor iron 8", List.of(item(Material.BLUE_BUNDLE, 1, null)));
+    gives.put("mi give HAMMER Visitor", List.of(item(Material.RED_SHULKER_BOX, 1, null)));
+    click(0, EquipmentSlot.HAND, Action.RIGHT_CLICK_BLOCK);
+    assertEquals(List.of("1 DIAMOND"), carries());
+    assertEquals(List.of("The lantern could not lend you the whole kit. Please tell a helper."), said.only(player));
+  }
+
+  @Test
   void fullBagsAndABrokenCommandLoseNothingOfThePlayer() throws Exception {
     for (int i = 0; i < 5; i++) slots[i] = item(Material.DIRT, i + 1, null);
     gives.remove("mi give HAMMER Visitor");
     click(0, EquipmentSlot.HAND, Action.RIGHT_CLICK_BLOCK);
     assertEquals(List.of("1 DIRT", "2 DIRT", "3 DIRT", "4 DIRT", "5 DIRT", "8 IRON_INGOT forge/0"), carries());
-    assertEquals(List.of(LENT), said.only(player));
+    assertEquals(List.of("The lantern could not lend you the whole kit. Please tell a helper."), said.only(player));
     slots[5] = item(Material.DIRT, 6, null);
     later();
     click(0, EquipmentSlot.HAND, Action.RIGHT_CLICK_BLOCK);

@@ -10,6 +10,8 @@ import org.bukkit.Server;
 import org.bukkit.World;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.CraftingInventory;
+import org.bukkit.inventory.Inventory;
 
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.JoinConfiguration;
@@ -59,7 +61,8 @@ final class CityMenu {
             return;
         }
         List<Float> place = station.place();
-        player.teleportAsync(new Location(city, place.get(0), place.get(1), place.get(2), place.get(3), place.get(4))).thenAccept(there -> {
+        player.teleportAsync(new Location(city, place.get(0), place.get(1), place.get(2), place.get(3), place.get(4)))
+                .exceptionally(failure -> false).thenAccept(there -> {
             Texts.send(player, there ? "tutorial.arrived" : "tutorial.no-way", "station", station.name());
             if (there && !station.guide().isEmpty()) Texts.send(player, "tutorial.arrived-guide", "topic", station.guide());
         });
@@ -75,6 +78,8 @@ final class CityMenu {
             return;
         }
         player.getInventory().clear();
+        Inventory open = player.getOpenInventory().getTopInventory();
+        if (open instanceof CraftingInventory grid && grid.getHolder() == player && grid.getMatrix().length == 4) open.clear();
         player.setItemOnCursor(null);
         Texts.send(player, "tutorial.emptied");
     }

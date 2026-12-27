@@ -171,7 +171,9 @@ final class WallMap implements Listener {
             MapFont.CharacterSprite sprite = MinecraftFont.Font.getChar(letter);
             for (int row = 0; row < sprite.getHeight(); row++) {
                 for (int column = 0; column < sprite.getWidth(); column++) {
-                    if (sprite.get(row, column)) image.setRGB(x + column, y + row, Color.WHITE.getRGB());
+                    int px = x + column, py = y + row;
+                    if (px >= 0 && py >= 0 && px < image.getWidth() && py < image.getHeight() && sprite.get(row, column))
+                        image.setRGB(px, py, Color.WHITE.getRGB());
                 }
             }
             x += sprite.getWidth() + 1;
@@ -209,7 +211,7 @@ final class WallMap implements Listener {
 
     /** The station whose name or marker is at this pixel, or null. */
     Station at(int x, int y) {
-        for (Label label : labels) if (label.name().contains(x, y)) return label.station();
+        for (Label label : labels.reversed()) if (label.name().contains(x, y)) return label.station();
         return labels.stream().filter(label -> label.marker().distance(x, y) <= REACH)
                 .min((one, other) -> Double.compare(one.marker().distance(x, y), other.marker().distance(x, y)))
                 .map(Label::station).orElse(null);
