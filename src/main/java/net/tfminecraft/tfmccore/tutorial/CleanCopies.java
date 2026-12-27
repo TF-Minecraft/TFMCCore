@@ -100,7 +100,7 @@ final class CleanCopies {
         if (copy.format() != FORMAT || !MapData.WORLD.equals(copy.world()) || !worldId.equals(copy.worldId()))
             throw new Refused("the clean copy belongs to another world");
         // All or nothing: SimpleFactions stops itself when its days and the denar ledger come from different moments.
-        if (!MapData.FOLDERS.equals(copy.folders()) || !MapData.ABSENT.equals(copy.absent())
+        if (!MapData.whole(copy.folders()) || !MapData.ABSENT.equals(copy.absent())
                 || !copy.files().keySet().containsAll(MapData.FILES) || !copy.files().containsKey(MapData.CITY))
             throw new Refused("the clean copy does not hold the whole map and its data");
         for (String file : copy.files().keySet()) {
