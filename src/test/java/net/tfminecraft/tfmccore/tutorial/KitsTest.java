@@ -242,6 +242,15 @@ class KitsTest {
   }
 
   @Test
+  void anUnhandledCommandDoesNotReportACompleteKit() throws Exception {
+    doReturn(false).when(server).dispatchCommand(any(), anyString());
+    slots[0] = item(Material.DIAMOND, 1, null);
+    click(0, EquipmentSlot.HAND, Action.RIGHT_CLICK_BLOCK);
+    assertEquals(List.of("1 DIAMOND"), carries());
+    assertEquals(List.of("The lantern could not lend you the whole kit. Please tell a helper."), said.only(player));
+  }
+
+  @Test
   void fullBagsAndABrokenCommandLoseNothingOfThePlayer() throws Exception {
     for (int i = 0; i < 5; i++) slots[i] = item(Material.DIRT, i + 1, null);
     gives.remove("mi give HAMMER Visitor");
