@@ -102,6 +102,8 @@ final class Kits implements Listener {
             }
         }
         boolean full = !player.getInventory().addItem(missing.toArray(ItemStack[]::new)).isEmpty();
+        // A grant can send slot updates while the player's own inventory is set aside.
+        player.updateInventory();
         Texts.send(player, full ? "tutorial.kit-no-room" : failed ? "tutorial.kit-failed"
                 : missing.isEmpty() ? "tutorial.kit-complete" : "tutorial.kit-lent");
         if (!station.note().isEmpty()) player.sendMessage(Texts.line(station.note()));

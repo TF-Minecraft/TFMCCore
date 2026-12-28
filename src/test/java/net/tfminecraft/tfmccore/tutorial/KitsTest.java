@@ -230,6 +230,7 @@ class KitsTest {
     later();
     click(0, EquipmentSlot.HAND, Action.RIGHT_CLICK_BLOCK);
     assertEquals(List.of(COMPLETE), said.only(player));
+    verify(player, org.mockito.Mockito.times(2)).updateInventory();
     slots[0].setAmount(4);
     later();
     click(0, EquipmentSlot.HAND, Action.RIGHT_CLICK_BLOCK);
