@@ -26,6 +26,17 @@ final class PracticeBuild {
     final Map<String, Double> stats = new HashMap<>();
     PlayerClass profession;
 
+    PracticeBuild editingCopy() {
+        PracticeBuild next = new PracticeBuild();
+        next.profession = profession;
+        next.gear.putAll(gear);
+        return next;
+    }
+
+    boolean sameAs(PracticeBuild other) {
+        return profession == other.profession && gear.equals(other.gear) && stats.equals(other.stats);
+    }
+
     double stat(String key) {
         return stats.getOrDefault(key, 0.0);
     }
@@ -49,9 +60,22 @@ final class PracticeBuild {
         read(key -> {
             double base = profession != null && profession.getStats().contains(key)
                     ? profession.calculateBaseStat(key, data.getLevel(), data) : key.equals("MAX_HEALTH") ? 20 : 0;
-            return base + items.stream().mapToDouble(item -> item.getStat(key)).sum();
+            return base + items.stream().mapToDouble(item -> contribution(item, key)).sum();
         });
         stats.computeIfPresent("MAX_HEALTH", (key, health) -> ExactMaxHealth.round(health));
+    }
+
+    static double contribution(NBTItem nbt, String key) {
+        if (nbt.hasType() || !(key.equals("ARMOR") || key.equals("ARMOR_TOUGHNESS"))) return nbt.getStat(key);
+        ItemStack item = nbt.getItem();
+        EquipmentSlot slot = item.getType().getEquipmentSlot();
+        var meta = item.getItemMeta();
+        var modifiers = meta.hasAttributeModifiers() ? meta.getAttributeModifiers(slot)
+                : item.getType().getDefaultAttributeModifiers(slot);
+        Attribute attribute = key.equals("ARMOR") ? Attribute.ARMOR : Attribute.ARMOR_TOUGHNESS;
+        return modifiers.get(attribute).stream()
+                .filter(m -> m.getOperation() == org.bukkit.attribute.AttributeModifier.Operation.ADD_NUMBER)
+                .mapToDouble(org.bukkit.attribute.AttributeModifier::getAmount).sum();
     }
 
     // MMOItems RequiredClass compares the comma-separated class names without formatting.

@@ -13,7 +13,7 @@ import net.tfminecraft.tfmccore.Texts;
 
 /** A read-only picker. The lower inventory supplies a piece without ever moving it. */
 final class PracticeMenu implements InventoryHolder {
-    private final Training.Target target;
+    final Training.Target target;
     private final Inventory inventory;
     private final Map<Integer, PlayerClass> choices = new HashMap<>();
 
@@ -38,7 +38,7 @@ final class PracticeMenu implements InventoryHolder {
         return Component.text(org.bukkit.ChatColor.stripColor(type.getName()));
     }
 
-    private void draw() {
+    void draw() {
         var build = target.build;
         button(4, Material.ARMOR_STAND, build.profession == null ? Texts.part("tutorial.pick") : name(build.profession));
         for (int i = 0; i < PracticeBuild.SLOTS.length; i++) {
@@ -64,23 +64,30 @@ final class PracticeMenu implements InventoryHolder {
                 || target.body.getLocation().distanceSquared(visitor.getLocation()) > 36) return;
         int slot = event.getRawSlot();
         var data = PlayerData.get(visitor);
-        var build = target.build;
+        var build = target.build.editingCopy();
         if (slot == 0) {
             build.copy(visitor, data);
         } else {
-            if (slot == 8) target.build = new PracticeBuild();
-            else if (choices.containsKey(slot)) build.profession = choices.get(slot);
-            else if (slot >= 10 && slot < 10 + PracticeBuild.SLOTS.length) build.gear.remove(PracticeBuild.SLOTS[slot - 10]);
+            if (slot == 8) build = new PracticeBuild();
+            else if (choices.containsKey(slot)) {
+                if (build.profession == choices.get(slot)) return;
+                build.profession = choices.get(slot);
+            } else if (slot >= 10 && slot < 10 + PracticeBuild.SLOTS.length) {
+                if (build.gear.remove(PracticeBuild.SLOTS[slot - 10]) == null) return;
+            }
             else if (slot >= inventory.getSize()) {
                 ItemStack item = event.getCurrentItem();
                 if (item == null || item.isEmpty()) return;
                 EquipmentSlot part = item.getType().getEquipmentSlot();
-                if (part != EquipmentSlot.OFF_HAND && !part.isArmor()) return;
+                if (part == EquipmentSlot.HAND || !Arrays.asList(PracticeBuild.SLOTS).contains(part)) return;
+                if (item.equals(build.gear.get(part))) return;
                 build.gear.put(part, item.clone());
             } else return;
-            target.build.calculate(data);
+            build.calculate(data);
         }
+        if (target.build.sameAs(build)) return;
+        target.build = build;
         target.apply();
-        draw();
+        target.refreshPickers();
     }
 }

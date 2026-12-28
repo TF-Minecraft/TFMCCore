@@ -120,7 +120,8 @@ class TrainingTest {
         assertEquals(2, target.scores.size());
         training.reduce(attack);
         training.damage(event);
-        verify(event, times(2)).setCancelled(true);
+        verify(event).setDamage(1);
+        verify(event).setCancelled(true);
         var quit = mock(PlayerQuitEvent.class);
         when(quit.getPlayer()).thenReturn(player);
         training.quit(quit);
@@ -158,6 +159,7 @@ class TrainingTest {
         assertEquals(9, build.stat("ARMOR"));
         try (var items = mockStatic(NBTItem.class)) {
             var nbt = mock(NBTItem.class);
+            when(nbt.hasType()).thenReturn(true);
             items.when(() -> NBTItem.get(copy)).thenReturn(nbt);
             when(nbt.getStat("DAMAGE_REDUCTION")).thenReturn(4d);
             build.calculate(data);
@@ -190,6 +192,24 @@ class TrainingTest {
         verify(damage).multiplicativeModifier(.8);
         verify(damage).multiplicativeModifier(.75, DamageType.PROJECTILE);
         verify(damage).multiplicativeModifier(.75, (Element) null);
+    }
+
+    @Test void vanillaArmourAndToughness() {
+        var item = mock(ItemStack.class);
+        var nbt = mock(NBTItem.class);
+        var material = mock(Material.class);
+        var meta = mock(ItemMeta.class);
+        when(nbt.getItem()).thenReturn(item);
+        when(item.getType()).thenReturn(material);
+        when(item.getItemMeta()).thenReturn(meta);
+        when(material.getEquipmentSlot()).thenReturn(EquipmentSlot.CHEST);
+        var armor = mock(org.bukkit.attribute.AttributeModifier.class);
+        when(armor.getOperation()).thenReturn(org.bukkit.attribute.AttributeModifier.Operation.ADD_NUMBER);
+        when(armor.getAmount()).thenReturn(6.0);
+        when(material.getDefaultAttributeModifiers(EquipmentSlot.CHEST)).thenReturn(
+                com.google.common.collect.ImmutableMultimap.of(Attribute.ARMOR, armor));
+        assertEquals(6, PracticeBuild.contribution(nbt, "ARMOR"));
+        assertEquals(0, PracticeBuild.contribution(nbt, "ARMOR_TOUGHNESS"));
     }
 
     @Test void menuNeverTransfersItems() throws Exception {
@@ -242,6 +262,10 @@ class TrainingTest {
             when(classes.get("WARRIOR")).thenReturn(warrior);
             training.menu(interact);
             verify(interact).setCancelled(true);
+            var view = mock(InventoryView.class);
+            when(view.getTopInventory()).thenReturn(inventory);
+            when(player.getOpenInventory()).thenReturn(view);
+            doReturn(List.of(player)).when(server).getOnlinePlayers();
             assertSame(inventory, inventory.getHolder().getInventory());
             training.drag(drag);
             verify(drag).setCancelled(true);
@@ -260,6 +284,7 @@ class TrainingTest {
             when(helmet.clone()).thenReturn(duplicate);
             when(click.getCurrentItem()).thenReturn(helmet);
             var nbt = mock(NBTItem.class);
+            when(nbt.hasType()).thenReturn(true);
             tags.when(() -> NBTItem.get(duplicate)).thenReturn(nbt);
             training.click(click);
             assertSame(duplicate, target.build.gear.get(EquipmentSlot.HEAD));
@@ -272,6 +297,15 @@ class TrainingTest {
             training.click(click);
             verify(click, never()).setCurrentItem(any());
             verify(inventory, never()).setItem(anyInt(), same(duplicate));
+            target.scores.put(id, new Training.Score());
+            when(click.getRawSlot()).thenReturn(0, 54);
+            training.click(click);
+            assertTrue(target.scores.containsKey(id));
+            when(material.getEquipmentSlot()).thenReturn(EquipmentSlot.BODY);
+            training.click(click);
+            assertTrue(target.build.gear.isEmpty());
+            training.close();
+            verify(player).closeInventory();
         } finally {
             MMOCore.plugin = old;
         }

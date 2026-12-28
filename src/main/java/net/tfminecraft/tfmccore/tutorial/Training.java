@@ -63,6 +63,9 @@ final class Training implements Listener {
     }
 
     void close() {
+        for (Player viewer : List.copyOf(plugin.getServer().getOnlinePlayers())) {
+            if (viewer.getOpenInventory().getTopInventory().getHolder() instanceof PracticeMenu) viewer.closeInventory();
+        }
         active.keySet().forEach(Entity::remove);
         active.clear();
     }
@@ -80,7 +83,7 @@ final class Training implements Listener {
         if (event.getInventory().getHolder() instanceof PracticeMenu) event.setCancelled(true);
     }
 
-    @EventHandler
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void menu(PlayerInteractEntityEvent event) {
         Target target = active.get(event.getRightClicked());
         if (target == null) return;
@@ -111,7 +114,11 @@ final class Training implements Listener {
         if (event.isCancelled()) return;
         double loss = Math.max(0, event.getFinalDamage());
         // Let Paper apply its usual hit immunity, including between pellets. Never allow a lethal hit.
-        if (loss >= target.body.getHealth()) event.setCancelled(true);
+        if (loss >= target.body.getHealth()) {
+            // A cancellation would let the next pellet bypass hit immunity.
+            target.body.setHealth(1024);
+            event.setDamage(1);
+        }
         if (loss > 0) target.hit(id, loss);
     }
 
@@ -125,6 +132,13 @@ final class Training implements Listener {
         PracticeBuild build = new PracticeBuild();
         final Map<EntityDamageEvent, UUID> shooter = new WeakHashMap<>();
         final Map<UUID, Score> scores = new HashMap<>();
+
+        void refreshPickers() {
+            for (Player viewer : plugin.getServer().getOnlinePlayers()) {
+                if (viewer.getOpenInventory().getTopInventory().getHolder() instanceof PracticeMenu menu
+                        && menu.target == this) menu.draw();
+            }
+        }
 
         void apply() {
             scores.clear();

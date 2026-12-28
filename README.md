@@ -62,7 +62,8 @@ wall-map:
 Right-click a training dummy to choose a class at your level, click armour or a shield in your bags,
 or copy your current equipment and stats. The build is shared at that dummy. Only the attacker sees
 their results. Hits to kill uses average damage, and a ten-second break or changing the build resets
-the count. The equipment is a client-side display. No items are moved or saved with the world.
+the count. As with a player, attacks on one target share its brief hit immunity. Use separate
+targets for independent trials. Equipment is a client-side display. No items are moved or saved with the world.
 
 Without that file nothing runs and nothing is registered. Five locks must all hold, or nothing is touched and one error is
 logged: this file; every file of the clean copy matches its checksum; the world has Tutorial's ID; there is no `TFMC_Map`
