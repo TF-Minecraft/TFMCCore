@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.logging.Handler;
 import java.util.logging.LogRecord;
 import java.util.logging.Logger;
@@ -281,6 +282,10 @@ class MapFilesTest {
             borders: 0 0 0 9 9 9
             leave: [1 1 1 2 2 2]
             checked: {AdvancedCrafting: '2.11.0'}
+            lanterns: [3 1 4]
+            kit: [give %player% iron_ingot 8]
+            note: Buy Iron Smith
+            guide: smithing
           noplace: {borders: 0 0 0 1 1 1}
           noborders: {place: [1, 2, 3, 4, 5]}
           plain: {place: [1, 2, 3, 4, 5], borders: 0 0 0 1 1 1}
@@ -297,7 +302,8 @@ class MapFilesTest {
     assertEquals(List.of("forging", "plain"), stations.stream().map(Station::id).toList());
     Station forging = stations.getFirst();
     assertEquals(new Station("forging", "Forging", "Harbour", List.of(1.5f, 2f, 3.5f, 90f, 0f), new Box(0, 0, 0, 9, 9, 9),
-        List.of(new Box(1, 1, 1, 2, 2, 2)), Map.of("AdvancedCrafting", "2.11.0")), forging);
+        List.of(new Box(1, 1, 1, 2, 2, 2)), Map.of("AdvancedCrafting", "2.11.0"),
+        Set.of(new StationRepair.Spot(3, 1, 4)), List.of("give %player% iron_ingot 8"), "Buy Iron Smith", "smithing"), forging);
     assertTrue(forging.leaves(2, 2, 2));
     assertFalse(forging.leaves(3, 2, 2));
     assertEquals("plain", stations.getLast().name());

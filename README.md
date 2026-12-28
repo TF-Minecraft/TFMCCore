@@ -45,6 +45,14 @@ stations:
     borders: 134 21 400 147 28 416   # lower corner, then upper corner
     leave: ["135 21 401 136 22 402"] # parts that only the restart puts back
     checked: {AdvancedCrafting: "2.11.0"} # what the station teaches, and the version its signs were last checked against
+    guide: crafting                       # the topic /guide opens for it
+    lanterns: [141 25 401]                # a right-click there lends the kit
+    kit:                                  # console commands, everything they give is lent
+      - give %player% iron_ingot 8
+    note: "<text>A line for whoever takes the kit."
+wall-map:
+  frames: 140 -36 76 143 -32 76  # item frames with maps, facing south
+  corner: [0, 0]                 # x and z of the map's top left corner
 ```
 
 Without that file nothing runs and nothing is registered. Five locks must all hold, or nothing is touched and one error is
@@ -58,6 +66,8 @@ On a server with `TFMC_Map` it never stops anything.
 
 | Command | Permission | What it does |
 | --- | --- | --- |
+| `/tutorial` | everyone | The stations by area, a click goes there; hand the kit back; empty the inventory after a confirm |
+| `/tutorial go <station>`, `return`, `empty` | everyone | What the menu's clicks run |
 | `/tutorial status` | `tfmccore.tutorial.status` | Last reset, clean copy in use, what is planned, who is building, damaged stations and who changed them, stations to check after a plugin update |
 | `/tutorial fix <station>`, `here`, `all` | `tfmccore.tutorial.fix` | Puts stations back from the clean copy now |
 | `/tutorial edit` | `tfmccore.tutorial.edit` | Edit mode: stations near you are left alone, and you are reminded to save |
@@ -85,6 +95,19 @@ paintings and ItemsAdder furniture. The restart does the rest, because it puts t
 
 `save <station>` skips the same plugin blocks and says how many; use `save all` for those. Names in the status and the log come
 from CoreProtect, when it is installed.
+
+### Kits and the wall map
+
+A click on a station's lantern gives what is missing of its kit. Each kit command runs from the console while the player's own
+inventory is put aside for that moment, so the items of any plugin can be lent. A command must hand its items over at once: what comes a tick later is not
+lent. Commands that give no item, such as profession
+points, run at every click. Lent items carry a hidden tag (`tfmccore:tutorial_kit`) and disappear from whoever carries them
+outside their station, also in bundles and shulker boxes, when they take another kit, log out or change the server, and from
+what a player drops at death. Inside the station they can be stored, dropped, sold and used. What is crafted from them is not
+tagged and stays. A block placed from a kit and broken again is an ordinary block.
+
+The wall map draws every station with its name over the maps in the frames, coloured by area with a legend. A right-click on a
+marker or name goes there. The maps themselves are not changed.
 
 ## Documentation
 
