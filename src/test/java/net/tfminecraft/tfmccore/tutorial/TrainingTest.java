@@ -120,7 +120,7 @@ class TrainingTest {
         assertEquals(2, target.scores.size());
         training.reduce(attack);
         training.damage(event);
-        verify(event).setDamage(1);
+        verify(event).setDamage(EntityDamageEvent.DamageModifier.MAGIC, -1023);
         verify(event).setCancelled(true);
         var quit = mock(PlayerQuitEvent.class);
         when(quit.getPlayer()).thenReturn(player);

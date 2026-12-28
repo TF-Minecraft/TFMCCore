@@ -115,9 +115,11 @@ final class Training implements Listener {
         double loss = Math.max(0, event.getFinalDamage());
         // Let Paper apply its usual hit immunity, including between pellets. Never allow a lethal hit.
         if (loss >= target.body.getHealth()) {
-            // A cancellation would let the next pellet bypass hit immunity.
+            // Paper uses BASE for hit immunity. Absorb the excess after that calculation,
+            // so an identical second pellet is still suppressed.
             target.body.setHealth(1024);
-            event.setDamage(1);
+            var mitigation = EntityDamageEvent.DamageModifier.MAGIC;
+            event.setDamage(mitigation, event.getDamage(mitigation) - loss + 1);
         }
         if (loss > 0) target.hit(id, loss);
     }
