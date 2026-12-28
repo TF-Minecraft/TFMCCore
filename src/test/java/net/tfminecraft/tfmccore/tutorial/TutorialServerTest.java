@@ -252,7 +252,8 @@ class TutorialServerTest {
     when(plugin.getLifecycleManager()).thenReturn(lifecycle);
     PluginManager manager = mock(PluginManager.class);
     when(server.getPluginManager()).thenReturn(manager);
-    tutorial.write(CONFIG, "enabled: true\ndaily-reset: true\nwall-map: {frames: 0 0 0 1 1 0, corner: [0, 0]}\n");
+    tutorial.write(CONFIG, "enabled: true\ndaily-reset: true\nwall-map: {frames: 0 0 0 1 1 0, corner: [0, 0]}\n"
+        + "training: {one: [10, 20, 30, 90]}\n");
     TutorialServer on = load();
     try (var providers = mockStatic(type)) {
       providers.when(() -> method.invoke(null)).thenReturn(provider);
@@ -261,6 +262,11 @@ class TutorialServerTest {
     verify(manager).registerEvents(on, plugin);
     verify(manager).registerEvents(any(Kits.class), eq(plugin));
     verify(manager).registerEvents(any(WallMap.class), eq(plugin));
+    verify(manager).registerEvents(any(Training.class), eq(plugin));
+    ArgumentCaptor<Runnable> look = ArgumentCaptor.forClass(Runnable.class);
+    verify(scheduler, atLeastOnce()).runTaskTimer(eq(plugin), look.capture(), eq(100L), eq(100L));
+    look.getValue().run();
+    on.close();
     ArgumentCaptor<LifecycleEventHandler> handler = ArgumentCaptor.forClass(LifecycleEventHandler.class);
     verify(lifecycle).registerEventHandler(any(LifecycleEventType.Prioritizable.class), handler.capture());
     ReloadableRegistrarEvent<Commands> event = mock(ReloadableRegistrarEvent.class);

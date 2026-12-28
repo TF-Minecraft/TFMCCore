@@ -236,6 +236,7 @@ public class TFMCCore extends JavaPlugin{
 
     @Override
     public void onDisable() {
+        if (tutorial != null) tutorial.close();
         if (guideSearch != null) guideSearch.close();
         if (tfmcCommand != null) tfmcCommand.shutdown();
         if (requiredPacks != null) requiredPacks.close();
