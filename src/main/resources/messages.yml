@@ -239,6 +239,24 @@ staff:
 
 # Staff only: /tutorial on the Tutorial server. No other server has a tutorial.yml, so these are shown nowhere else.
 tutorial:
+  training:
+    type: info
+    text: "Training dummy"
+  copy:
+    type: info
+    text: "<hint>Copy me"
+  clear-build:
+    type: info
+    text: "<warning>Clear gear and class"
+  pick:
+    type: info
+    text: "<hint>Click gear in your inventory or choose a class below"
+  remove-piece:
+    type: info
+    text: "<hint>Click to remove this piece"
+  result:
+    type: progress
+    text: "<working>Hit <val>{hit}</val> <sep>|</sep> <text>Total <val>{total}</val> <sep>|</sep> DPS <val>{dps}</val> <sep>|</sep> Hits to kill <val>{hits}</val>"
   usage:
     type: staff
     text: "Usage: <accent>/tutorial status</accent>, <accent>fix</accent>, <accent>edit</accent>, <accent>save</accent>, <accent>undo</accent> or <accent>reset</accent>."

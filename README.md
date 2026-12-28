@@ -37,6 +37,10 @@ enabled: true      # /tutorial and everything below
 daily-reset: true  # the reset at every start
 repair-after-minutes: 10  # how long a station must be empty before it repairs itself
 lobby: lobby       # the server on the proxy that /tutorial reset sends everyone to
+training:          # optional, requires MythicLib, MMOItems and MMOCore
+  classes: [WARRIOR, GUARDIAN, ARCHER]  # class IDs available in the picker
+  lookout: [179.5, -36, 80.5, 0]      # x, y, z and yaw in TFMC_S2
+  arena: [232.5, 11, 461.5, 0]
 stations:
   forging:
     name: Forging
@@ -54,6 +58,12 @@ wall-map:
   frames: 140 -36 76 143 -32 76  # item frames with maps, facing south
   corner: [0, 0]                 # x and z of the map's top left corner
 ```
+
+Right-click a training dummy to choose a class at your level, click armour or a shield in your bags,
+or copy your current equipment and stats. The build is shared at that dummy. Only the attacker sees
+their results. Hits to kill uses average damage, and a ten-second break or changing the build resets
+the count. As with a player, attacks on one target share its brief hit immunity. Use separate
+targets for independent trials. Equipment is a client-side display. No items are moved or saved with the world.
 
 Without that file nothing runs and nothing is registered. Five locks must all hold, or nothing is touched and one error is
 logged: this file; every file of the clean copy matches its checksum; the world has Tutorial's ID; there is no `TFMC_Map`

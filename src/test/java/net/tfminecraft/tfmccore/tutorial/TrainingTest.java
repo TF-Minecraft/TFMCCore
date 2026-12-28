@@ -1,0 +1,313 @@
+package net.tfminecraft.tfmccore.tutorial;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+import static org.mockito.ArgumentMatchers.*;
+
+import java.util.*;
+import java.util.function.Consumer;
+import org.bukkit.*;
+import org.bukkit.attribute.Attribute;
+import org.bukkit.attribute.AttributeInstance;
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.entity.*;
+import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.player.*;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.inventory.meta.ItemMeta;
+import net.Indyuce.mmocore.MMOCore;
+import net.Indyuce.mmocore.manager.ClassManager;
+import org.bukkit.inventory.*;
+import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.scheduler.BukkitScheduler;
+import org.junit.jupiter.api.Test;
+import io.lumine.mythic.lib.api.event.PlayerAttackEvent;
+import io.lumine.mythic.lib.api.item.NBTItem;
+import io.lumine.mythic.lib.damage.DamageMetadata;
+import io.lumine.mythic.lib.damage.DamageType;
+import io.lumine.mythic.lib.element.Element;
+import io.lumine.mythic.lib.util.DefenseFormula;
+import net.Indyuce.mmocore.api.player.PlayerData;
+import net.Indyuce.mmocore.api.player.profess.PlayerClass;
+
+class TrainingTest {
+    final JavaPlugin plugin = mock(JavaPlugin.class);
+    final Mannequin dummy = mock(Mannequin.class);
+    final World world = mock(World.class);
+    final Player player = mock(Player.class);
+    final UUID id = UUID.randomUUID();
+    final Server server = mock(Server.class);
+    final BukkitScheduler scheduler = mock(BukkitScheduler.class);
+    final List<Runnable> tasks = new ArrayList<>();
+    final YamlConfiguration config = new YamlConfiguration();
+    final Training training;
+    final Training.Target target;
+
+    TrainingTest() {
+        when(player.getUniqueId()).thenReturn(id);
+        when(player.getServer()).thenReturn(server);
+        when(server.getPlayer(id)).thenReturn(player);
+        when(plugin.getServer()).thenReturn(server);
+        when(server.getScheduler()).thenReturn(scheduler);
+        when(scheduler.runTask(eq(plugin), any(Runnable.class))).thenAnswer(call -> {
+            tasks.add(call.getArgument(1));
+            return null;
+        });
+        when(dummy.getHealth()).thenReturn(1024d);
+        when(dummy.getAttribute(any())).thenReturn(mock(AttributeInstance.class));
+        when(dummy.getTrackedBy()).thenReturn(Set.of(player));
+        config.set("one", List.of(10, 20, 30, 90));
+        config.set("classes", List.of("WARRIOR"));
+        training = new Training(plugin, config);
+        target = training.places.values().iterator().next();
+        target.body = dummy;
+    }
+
+    @Test void chunkAndRestart() {
+        training.look(null);
+        training.look(world);
+        assertTrue(training.active.isEmpty());
+        when(world.isChunkLoaded(0, 1)).thenReturn(true);
+        when(world.spawn(any(), eq(Mannequin.class), org.mockito.ArgumentMatchers.<Consumer<Mannequin>>any())).thenAnswer(call -> {
+            call.<Consumer<Mannequin>>getArgument(2).accept(dummy);
+            return dummy;
+        });
+        when(dummy.isValid()).thenReturn(true);
+        training.look(world);
+        training.look(world);
+        verify(dummy).setPersistent(false);
+        verify(dummy).setImmovable(true);
+        verify(dummy).setCanPickupItems(false);
+        verify(player, atLeastOnce()).sendEquipmentChange(eq(dummy), anyMap());
+        verify(dummy, atLeastOnce()).teleport(new Location(world, 10, 20, 30, 90, 0));
+        training.close();
+        verify(dummy).remove();
+        assertTrue(training.active.isEmpty());
+    }
+
+    @Test void privateHitsAndSplitShots() {
+        PlayerAttackEvent attack = mock(PlayerAttackEvent.class, RETURNS_DEEP_STUBS);
+        when(attack.getEntity()).thenReturn(dummy);
+        when(attack.getPlayer()).thenReturn(player);
+        EntityDamageEvent event = mock(EntityDamageEvent.class);
+        when(event.getEntity()).thenReturn(dummy);
+        when(attack.toBukkit()).thenReturn(event);
+        training.reduce(attack);
+        training.damage(event);
+        training.active.put(dummy, target);
+        var indicator = mock(io.lumine.mythic.lib.api.event.IndicatorDisplayEvent.class);
+        when(indicator.getEntity()).thenReturn(dummy);
+        training.indicator(indicator);
+        verify(indicator).setCancelled(true);
+        training.damage(event);
+        verify(event).setCancelled(true);
+        when(event.getFinalDamage()).thenReturn(4d, 6d, 1024d);
+        training.reduce(attack);
+        training.damage(event);
+        training.reduce(attack);
+        training.damage(event);
+        assertEquals(1, tasks.size());
+        when(dummy.isValid()).thenReturn(true);
+        tasks.getFirst().run();
+        verify(dummy).setHealth(1024);
+        var score = target.scores.get(id);
+        assertEquals(10, score.total);
+        assertEquals(1, score.hits);
+        assertEquals(10, score.dps());
+        target.hit(UUID.randomUUID(), 3);
+        tasks.getLast().run();
+        assertEquals(2, target.scores.size());
+        training.reduce(attack);
+        training.damage(event);
+        verify(event).setDamage(EntityDamageEvent.DamageModifier.MAGIC, -1023);
+        verify(event).setCancelled(true);
+        var quit = mock(PlayerQuitEvent.class);
+        when(quit.getPlayer()).thenReturn(player);
+        training.quit(quit);
+        tasks.getLast().run();
+        assertFalse(target.scores.containsKey(id));
+        score.pending = 5;
+        score.record(40);
+        assertEquals(7.5, score.dps());
+        score.pending = 3.125;
+        score.record(241);
+        assertEquals("3.13", Training.number(score.total));
+        assertEquals(1, score.hits);
+    }
+
+    @Test void classGearAndCopy() {
+        PlayerData data = mock(PlayerData.class, RETURNS_DEEP_STUBS);
+        PlayerClass type = mock(PlayerClass.class);
+        when(data.getProfess()).thenReturn(type);
+        when(data.getLevel()).thenReturn(3);
+        when(type.getStats()).thenReturn(Set.of("DAMAGE_REDUCTION"));
+        when(type.calculateBaseStat("DAMAGE_REDUCTION", 3, data)).thenReturn(10d);
+        var inventory = mock(PlayerInventory.class);
+        when(player.getInventory()).thenReturn(inventory);
+        var helmet = mock(ItemStack.class);
+        var copy = mock(ItemStack.class);
+        when(helmet.getType()).thenReturn(Material.IRON_HELMET);
+        when(inventory.getItem(EquipmentSlot.HEAD)).thenReturn(helmet);
+        when(helmet.clone()).thenReturn(copy);
+        var armor = mock(AttributeInstance.class);
+        when(player.getAttribute(any())).thenReturn(armor);
+        when(armor.getValue()).thenReturn(9d);
+        var build = target.build;
+        build.copy(player, data);
+        assertSame(copy, build.gear.get(EquipmentSlot.HEAD));
+        assertEquals(9, build.stat("ARMOR"));
+        try (var items = mockStatic(NBTItem.class)) {
+            var nbt = mock(NBTItem.class);
+            when(nbt.hasType()).thenReturn(true);
+            items.when(() -> NBTItem.get(copy)).thenReturn(nbt);
+            when(nbt.getStat("DAMAGE_REDUCTION")).thenReturn(4d);
+            build.calculate(data);
+            assertEquals(14, build.stat("DAMAGE_REDUCTION"));
+            assertEquals(20, build.stat("MAX_HEALTH"));
+            when(type.getName()).thenReturn("Warrior");
+            when(nbt.getString("MMOITEMS_REQUIRED_CLASS")).thenReturn("Guardian,WARRIOR", "Archer");
+            assertTrue(build.usable(nbt));
+            assertFalse(build.usable(nbt));
+        }
+        verify(inventory, never()).setItem(any(EquipmentSlot.class), any());
+    }
+
+    @Test void damagePackets() {
+        var attack = mock(PlayerAttackEvent.class, RETURNS_DEEP_STUBS);
+        var damage = mock(DamageMetadata.class);
+        when(attack.getDamage()).thenReturn(damage);
+        when(attack.getAttacker().getStat("PVP_DAMAGE")).thenReturn(10d);
+        when(attack.getAttacker().getStat("PVE_DAMAGE")).thenReturn(-100d);
+        var build = target.build;
+        build.stats.put("DAMAGE_REDUCTION", 20d);
+        build.stats.put("PROJECTILE_DAMAGE_REDUCTION", 25d);
+        build.stats.put("DEFENSE", 2d);
+        when(damage.getDamage((Element) null)).thenReturn(8d);
+        try (var formula = mockStatic(DefenseFormula.class)) {
+            formula.when(() -> DefenseFormula.calculateDamage(false, 2, 8)).thenReturn(6d);
+            build.mitigate(attack);
+        }
+        verify(damage).additiveModifier(1.1);
+        verify(damage).multiplicativeModifier(.8);
+        verify(damage).multiplicativeModifier(.75, DamageType.PROJECTILE);
+        verify(damage).multiplicativeModifier(.75, (Element) null);
+    }
+
+    @Test void vanillaArmourAndToughness() {
+        var item = mock(ItemStack.class);
+        var nbt = mock(NBTItem.class);
+        var material = mock(Material.class);
+        var meta = mock(ItemMeta.class);
+        when(nbt.getItem()).thenReturn(item);
+        when(item.getType()).thenReturn(material);
+        when(item.getItemMeta()).thenReturn(meta);
+        when(material.getEquipmentSlot()).thenReturn(EquipmentSlot.CHEST);
+        var armor = mock(org.bukkit.attribute.AttributeModifier.class);
+        when(armor.getOperation()).thenReturn(org.bukkit.attribute.AttributeModifier.Operation.ADD_NUMBER);
+        when(armor.getAmount()).thenReturn(6.0);
+        when(material.getDefaultAttributeModifiers(EquipmentSlot.CHEST)).thenReturn(
+                com.google.common.collect.ImmutableMultimap.of(Attribute.ARMOR, armor));
+        assertEquals(6, PracticeBuild.contribution(nbt, "ARMOR"));
+        assertEquals(0, PracticeBuild.contribution(nbt, "ARMOR_TOUGHNESS"));
+    }
+
+    @Test void menuNeverTransfersItems() throws Exception {
+        var interact = mock(PlayerInteractEntityEvent.class);
+        when(interact.getPlayer()).thenReturn(player);
+        when(interact.getRightClicked()).thenReturn(dummy);
+        when(interact.getHand()).thenReturn(EquipmentSlot.HAND);
+        training.menu(interact);
+        verify(interact, never()).setCancelled(true);
+        training.active.put(dummy, target);
+        var inventory = mock(Inventory.class);
+        var playerInventory = mock(PlayerInventory.class);
+        when(player.getInventory()).thenReturn(playerInventory);
+        when(player.getAttribute(any())).thenReturn(mock(AttributeInstance.class));
+        when(dummy.isValid()).thenReturn(true);
+        when(dummy.getWorld()).thenReturn(world);
+        when(player.getWorld()).thenReturn(world);
+        when(dummy.getLocation()).thenReturn(new Location(world, 1, 2, 3));
+        when(player.getLocation()).thenReturn(new Location(world, 2, 2, 3));
+        when(inventory.getSize()).thenReturn(54);
+        when(server.createInventory(any(), eq(54), any(net.kyori.adventure.text.Component.class))).thenAnswer(call -> {
+            InventoryHolder holder = call.getArgument(0);
+            when(inventory.getHolder()).thenReturn(holder);
+            return inventory;
+        });
+        var click = mock(InventoryClickEvent.class);
+        when(click.getInventory()).thenReturn(inventory);
+        when(click.getWhoClicked()).thenReturn(player);
+        var drag = mock(InventoryDragEvent.class);
+        when(drag.getInventory()).thenReturn(inventory);
+        var old = MMOCore.plugin;
+        try (var items = mockStatic(ItemStack.class); var users = mockStatic(PlayerData.class);
+             var tags = mockStatic(NBTItem.class)) {
+            var icon = mock(ItemStack.class);
+            items.when(() -> ItemStack.of(any(Material.class))).thenReturn(icon);
+            when(icon.editMeta(any())).thenAnswer(call -> {
+                call.<Consumer<ItemMeta>>getArgument(0).accept(mock(ItemMeta.class));
+                return true;
+            });
+            var data = mock(PlayerData.class, RETURNS_DEEP_STUBS);
+            users.when(() -> PlayerData.get(player)).thenReturn(data);
+            MMOCore.plugin = mock(MMOCore.class);
+            var classes = mock(ClassManager.class);
+            var field = MMOCore.class.getField("classManager");
+            field.setAccessible(true);
+            field.set(MMOCore.plugin, classes);
+            var warrior = mock(PlayerClass.class);
+            when(warrior.getName()).thenReturn("Warrior");
+            when(data.getProfess()).thenReturn(warrior);
+            when(classes.get("WARRIOR")).thenReturn(warrior);
+            training.menu(interact);
+            verify(interact).setCancelled(true);
+            var view = mock(InventoryView.class);
+            when(view.getTopInventory()).thenReturn(inventory);
+            when(player.getOpenInventory()).thenReturn(view);
+            doReturn(List.of(player)).when(server).getOnlinePlayers();
+            assertSame(inventory, inventory.getHolder().getInventory());
+            training.drag(drag);
+            verify(drag).setCancelled(true);
+            training.click(click);
+            verify(click).setCancelled(true);
+            when(click.isLeftClick()).thenReturn(true);
+            when(click.getRawSlot()).thenReturn(18, 54, 10, 8, 0, 3);
+            training.click(click);
+            assertSame(warrior, target.build.profession);
+            var helmet = mock(ItemStack.class);
+            var duplicate = mock(ItemStack.class);
+            var material = mock(Material.class);
+            when(material.getEquipmentSlot()).thenReturn(EquipmentSlot.HEAD);
+            when(helmet.getType()).thenReturn(material);
+            when(duplicate.getType()).thenReturn(material);
+            when(helmet.clone()).thenReturn(duplicate);
+            when(click.getCurrentItem()).thenReturn(helmet);
+            var nbt = mock(NBTItem.class);
+            when(nbt.hasType()).thenReturn(true);
+            tags.when(() -> NBTItem.get(duplicate)).thenReturn(nbt);
+            training.click(click);
+            assertSame(duplicate, target.build.gear.get(EquipmentSlot.HEAD));
+            training.click(click);
+            assertTrue(target.build.gear.isEmpty());
+            training.click(click);
+            assertNull(target.build.profession);
+            training.click(click);
+            assertSame(warrior, target.build.profession);
+            training.click(click);
+            verify(click, never()).setCurrentItem(any());
+            verify(inventory, never()).setItem(anyInt(), same(duplicate));
+            target.scores.put(id, new Training.Score());
+            when(click.getRawSlot()).thenReturn(0, 54);
+            training.click(click);
+            assertTrue(target.scores.containsKey(id));
+            when(material.getEquipmentSlot()).thenReturn(EquipmentSlot.BODY);
+            training.click(click);
+            assertTrue(target.build.gear.isEmpty());
+            training.close();
+            verify(player).closeInventory();
+        } finally {
+            MMOCore.plugin = old;
+        }
+    }
+}

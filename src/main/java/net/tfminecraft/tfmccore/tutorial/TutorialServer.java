@@ -58,6 +58,7 @@ public final class TutorialServer implements Listener {
     private Kits kits;
     private CityMenu menu;
     private WallMap wall;
+    private Training training;
     private boolean safe;
     private boolean savePlanned;
 
@@ -128,6 +129,14 @@ public final class TutorialServer implements Listener {
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
         plugin.getServer().getPluginManager().registerEvents(kits, plugin);
         if (wall != null) plugin.getServer().getPluginManager().registerEvents(wall, plugin);
+        if (config.isConfigurationSection("training")) {
+            training = new Training(plugin, config.getConfigurationSection("training"));
+            plugin.getServer().getPluginManager().registerEvents(training, plugin);
+        }
+    }
+
+    public void close() {
+        if (training != null) training.close();
     }
 
     void startStations() {
@@ -145,6 +154,7 @@ public final class TutorialServer implements Listener {
         fullReset = new FullReset(plugin, config.getString("lobby", "lobby"));
         plugin.getServer().getScheduler().runTaskTimer(plugin, () -> {
             stations.look();
+            if (training != null) training.look(plugin.getServer().getWorld(config.getString("training.world", MapData.WORLD)));
             if (wall != null) wall.look(plugin.getServer().getWorld(MapData.WORLD));
         }, LOOK_TICKS, LOOK_TICKS);
         plugin.getServer().getScheduler().runTaskTimer(plugin, kits::look, KIT_TICKS, KIT_TICKS);

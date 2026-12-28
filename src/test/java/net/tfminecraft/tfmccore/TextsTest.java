@@ -119,15 +119,19 @@ class TextsTest {
     PluginMessages messages = PluginMessages.bundled(TFMCCore.class);
     for (String key : keys()) {
       Message message = messages.get(key, MessageType.INFO);
-      boolean bar = ACTION_BAR.contains(key);
+      boolean result = key.equals("tutorial.result");
+      boolean bar = ACTION_BAR.contains(key) || result;
       assertTrue(yaml.isSet(key + ".type"), key);
       assertEquals(Set.of(bar ? Channel.ACTION_BAR : Channel.CHAT), message.channels(), key);
-      assertEquals(bar, message.type() == MessageType.DENIED, key);
+      assertEquals(ACTION_BAR.contains(key), message.type() == MessageType.DENIED, key);
+      assertEquals(result, message.type() == MessageType.PROGRESS, key);
       // None of these texts ever had a sound.
       if (message.type() == MessageType.ERROR) assertEquals("none", yaml.getString(key + ".sound"), key);
       boolean countdown = key.equals("tutorial.reset-in") || key.equals("tutorial.reset-cancelled");
       assertEquals(countdown, message.type() == MessageType.BROADCAST, key);
-      boolean visitors = key.matches("tutorial\\.(menu|kit|arrived|empt|no-way).*");
+      boolean visitors = key.matches("tutorial\\.(menu|kit|arrived|empt|no-way).*") || result
+          || Set.of("tutorial.training", "tutorial.copy", "tutorial.clear-build", "tutorial.pick",
+              "tutorial.remove-piece").contains(key);
       boolean staff = key.startsWith("staff.") || key.startsWith("tutorial.") && !countdown && !visitors || key.equals("pack.oversized");
       assertEquals(staff, message.type() == MessageType.STAFF, key);
       assertFalse(message.plain().contains("TFMCCore"), key);
