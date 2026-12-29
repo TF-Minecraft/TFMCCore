@@ -104,9 +104,8 @@ public class PlacedLogTracker implements Listener {
 
     private static void natural(BlockState state) {
         Block block = state.getBlock();
-        // Aging the planted base of cane or changing kelp's tip is not new growth.
-        if (tracked(state.getType()) && block.getType() != state.getType()
-                && !(block.getType() == Material.KELP_PLANT && state.getType() == Material.KELP)) {
+        // Cane that ages, or bone-mealed kelp and grass that change shape, are still the planted block.
+        if (tracked(state.getType()) && !tracked(block.getType())) {
             mark(block, false);
         }
     }

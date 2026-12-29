@@ -129,6 +129,10 @@ class PlacedLogTrackerTest {
         when(growth.getBlock()).thenReturn(log);
         when(growth.getType()).thenReturn(Material.BIRCH_LOG);
         tracker.onSpread(new org.bukkit.event.block.BlockSpreadEvent(log, log, growth));
+        assertTrue(PlacedLogTracker.isPlaced(log), "A block that only changes shape stays placed");
+        when(log.getType()).thenReturn(Material.WATER);
+        tracker.onSpread(new org.bukkit.event.block.BlockSpreadEvent(log, log, growth));
+        when(log.getType()).thenReturn(Material.BIRCH_LOG);
         assertFalse(PlacedLogTracker.isPlaced(log));
     }
 
@@ -142,7 +146,9 @@ class PlacedLogTrackerTest {
         BlockState formed = mock(BlockState.class);
         when(formed.getBlock()).thenReturn(log);
         when(formed.getType()).thenReturn(Material.BIRCH_LOG);
+        when(log.getType()).thenReturn(Material.AIR);
         tracker.onForm(new org.bukkit.event.block.BlockFormEvent(log, formed));
+        when(log.getType()).thenReturn(Material.BIRCH_LOG);
         assertFalse(PlacedLogTracker.isPlaced(log));
     }
 
@@ -173,7 +179,9 @@ class PlacedLogTrackerTest {
         dispatch(tracker, event);
         assertTrue(PlacedLogTracker.isPlaced(log));
         when(event.isCancelled()).thenReturn(false);
+        when(log.getType()).thenReturn(Material.AIR);
         dispatch(tracker, event);
+        when(log.getType()).thenReturn(Material.OAK_LOG);
         assertFalse(PlacedLogTracker.isPlaced(log));
     }
 
@@ -196,7 +204,9 @@ class PlacedLogTrackerTest {
         assertTrue(PlacedLogTracker.isPlaced(log));
 
         when(fertilization.isCancelled()).thenReturn(false);
+        when(log.getType()).thenReturn(Material.AIR);
         dispatch(tracker, fertilization);
+        when(log.getType()).thenReturn(Material.OAK_LOG);
         assertFalse(PlacedLogTracker.isPlaced(log));
     }
 
