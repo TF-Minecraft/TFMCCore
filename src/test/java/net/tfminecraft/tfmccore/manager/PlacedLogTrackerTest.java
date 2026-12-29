@@ -46,7 +46,7 @@ class PlacedLogTrackerTest {
         when(reloaded.getType()).thenReturn(Material.STRIPPED_OAK_LOG);
         assertTrue(PlacedLogTracker.isPlaced(reloaded));
         dispatch(new PlacedLogTracker(), new BlockBreakEvent(reloaded, mock(Player.class)));
-        assertFalse(PlacedLogTracker.isPlaced(log));
+        assertTrue(PlacedLogTracker.isPlaced(log));
     }
 
     @Test
@@ -80,15 +80,46 @@ class PlacedLogTrackerTest {
     }
 
     @Test
-    void successfulBreakAndNonLogReplacementClearMarkers() throws Exception {
-        place(log);
+    void existingLogMarkersSurviveProbesAndFakeBreaks() throws Exception {
+        log.getChunk().getPersistentDataContainer().set(
+                new org.bukkit.NamespacedKey("tfmccore", "placed_log/15/-30/15"),
+                org.bukkit.persistence.PersistentDataType.BYTE, (byte) 1);
         dispatch(tracker, new BlockBreakEvent(log, mock(Player.class)));
-        assertFalse(PlacedLogTracker.isPlaced(log));
-        place(log);
-        when(log.getType()).thenReturn(Material.STONE);
-        place(log);
-        when(log.getType()).thenReturn(Material.OAK_LOG);
-        assertFalse(PlacedLogTracker.isPlaced(log));
+        assertTrue(PlacedLogTracker.isPlaced(log));
+        Block fresh = world.block(5, 5, 5);
+        BlockPlaceEvent probe = placement(fresh);
+        when(probe.getBlockReplacedState().getType()).thenReturn(Material.OAK_LOG);
+        dispatch(tracker, probe);
+        assertFalse(PlacedLogTracker.isPlaced(fresh));
+    }
+
+    @Test
+    void configuredRewardsAndNaturalCaneGrowth() throws Exception {
+        var config = java.nio.file.Files.createTempFile("placed-drops", ".yml");
+        try {
+            java.nio.file.Files.writeString(config, "drops:\n  sample:\n    materials: [stone, diamond_ore, sugar_cane, pumpkin, kelp, fern, wheat]\n    drops: ['v.apple(1)']\n");
+            assertTrue(new net.tfminecraft.tfmccore.loader.DropLoader().load(config.toFile()));
+            for (Material type : List.of(Material.STONE, Material.DIAMOND_ORE, Material.SUGAR_CANE,
+                    Material.PUMPKIN, Material.KELP, Material.FERN, Material.WHEAT)) {
+                Block block = world.block(1, type.ordinal(), 1);
+                when(block.getType()).thenReturn(type);
+                place(block);
+                org.junit.jupiter.api.Assertions.assertEquals(type != Material.WHEAT, PlacedLogTracker.isPlaced(block));
+            }
+            Block cane = world.block(1, Material.SUGAR_CANE.ordinal(), 1);
+            BlockState growth = mock(BlockState.class);
+            when(growth.getBlock()).thenReturn(cane);
+            when(growth.getType()).thenReturn(Material.SUGAR_CANE);
+            dispatch(tracker, new org.bukkit.event.block.BlockGrowEvent(cane, growth));
+            assertTrue(PlacedLogTracker.isPlaced(cane));
+            when(cane.getType()).thenReturn(Material.AIR);
+            dispatch(tracker, new org.bukkit.event.block.BlockGrowEvent(cane, growth));
+            when(cane.getType()).thenReturn(Material.SUGAR_CANE);
+            assertFalse(PlacedLogTracker.isPlaced(cane));
+        } finally {
+            net.tfminecraft.tfmccore.loader.DropLoader.clear();
+            java.nio.file.Files.deleteIfExists(config);
+        }
     }
 
     @Test
@@ -97,6 +128,7 @@ class PlacedLogTrackerTest {
         StructureGrowEvent event = mock(StructureGrowEvent.class);
         BlockState state = mock(BlockState.class);
         when(state.getBlock()).thenReturn(log);
+        when(state.getType()).thenReturn(Material.BIRCH_LOG);
         when(event.getBlocks()).thenReturn(List.of(state));
         when(event.isCancelled()).thenReturn(true);
         dispatch(tracker, event);
@@ -111,6 +143,7 @@ class PlacedLogTrackerTest {
         place(log);
         BlockState state = mock(BlockState.class);
         when(state.getBlock()).thenReturn(log);
+        when(state.getType()).thenReturn(Material.BIRCH_LOG);
         StructureGrowEvent growth = mock(StructureGrowEvent.class);
         when(growth.isFromBonemeal()).thenReturn(true);
         when(growth.getBlocks()).thenReturn(List.of(state));
@@ -174,22 +207,22 @@ class PlacedLogTrackerTest {
     }
 
     @Test
-    void fireAndExplosionsClearDestroyedLogs() throws Exception {
+    void fireAndExplosionsRetainMarksForRollback() throws Exception {
         place(log);
         BlockBurnEvent burn = mock(BlockBurnEvent.class);
         when(burn.getBlock()).thenReturn(log);
         dispatch(tracker, burn);
-        assertFalse(PlacedLogTracker.isPlaced(log));
+        assertTrue(PlacedLogTracker.isPlaced(log));
         place(log);
         BlockExplodeEvent blockExplosion = mock(BlockExplodeEvent.class);
         when(blockExplosion.blockList()).thenReturn(List.of(log));
         dispatch(tracker, blockExplosion);
-        assertFalse(PlacedLogTracker.isPlaced(log));
+        assertTrue(PlacedLogTracker.isPlaced(log));
         place(log);
         EntityExplodeEvent entityExplosion = mock(EntityExplodeEvent.class);
         when(entityExplosion.blockList()).thenReturn(List.of(log));
         dispatch(tracker, entityExplosion);
-        assertFalse(PlacedLogTracker.isPlaced(log));
+        assertTrue(PlacedLogTracker.isPlaced(log));
     }
 
     private void place(Block block) throws Exception {
@@ -199,6 +232,7 @@ class PlacedLogTrackerTest {
     static BlockPlaceEvent placement(Block block) {
         BlockPlaceEvent event = mock(BlockPlaceEvent.class);
         when(event.getBlockPlaced()).thenReturn(block);
+        when(event.getBlockReplacedState()).thenReturn(mock(BlockState.class));
         when(event.canBuild()).thenReturn(true);
         return event;
     }

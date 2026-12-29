@@ -46,6 +46,13 @@ class LogTestWorld {
     private static Chunk chunk() {
         Map<NamespacedKey, Byte> values = new HashMap<>();
         PersistentDataContainer data = mock(PersistentDataContainer.class);
+        Map<NamespacedKey, long[]> sections = new HashMap<>();
+        when(data.get(any(NamespacedKey.class), eq(PersistentDataType.LONG_ARRAY)))
+                .thenAnswer(call -> sections.get(call.getArgument(0)));
+        doAnswer(call -> {
+            sections.put(call.getArgument(0), call.getArgument(2));
+            return null;
+        }).when(data).set(any(NamespacedKey.class), eq(PersistentDataType.LONG_ARRAY), any(long[].class));
         when(data.has(any(NamespacedKey.class), eq(PersistentDataType.BYTE)))
                 .thenAnswer(call -> values.containsKey(call.getArgument(0)));
         doAnswer(call -> {
@@ -53,6 +60,7 @@ class LogTestWorld {
             return null;
         }).when(data).set(any(NamespacedKey.class), eq(PersistentDataType.BYTE), any(Byte.class));
         doAnswer(call -> {
+            sections.remove(call.getArgument(0));
             values.remove(call.getArgument(0));
             return null;
         }).when(data).remove(any(NamespacedKey.class));

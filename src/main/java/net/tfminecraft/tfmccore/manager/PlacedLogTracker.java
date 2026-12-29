@@ -1,6 +1,11 @@
 package net.tfminecraft.tfmccore.manager;
 
 import java.util.List;
+import java.util.BitSet;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import net.tfminecraft.tfmccore.loader.DropLoader;
+import org.bukkit.block.BlockState;
 
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
@@ -10,14 +15,14 @@ import org.bukkit.block.PistonMoveReaction;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
-import org.bukkit.event.block.BlockBreakEvent;
-import org.bukkit.event.block.BlockBurnEvent;
-import org.bukkit.event.block.BlockExplodeEvent;
+import org.bukkit.event.block.BlockFormEvent;
+import org.bukkit.event.block.BlockGrowEvent;
+import org.bukkit.event.block.BlockMultiPlaceEvent;
 import org.bukkit.event.block.BlockFertilizeEvent;
 import org.bukkit.event.block.BlockPistonExtendEvent;
 import org.bukkit.event.block.BlockPistonRetractEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
-import org.bukkit.event.entity.EntityExplodeEvent;
+import org.bukkit.event.entity.EntityChangeBlockEvent;
 import org.bukkit.event.world.StructureGrowEvent;
 import org.bukkit.persistence.PersistentDataType;
 
@@ -30,75 +35,99 @@ public class PlacedLogTracker implements Listener {
                 || name.endsWith("CRIMSON_STEM") || name.endsWith("WARPED_STEM");
     }
 
-    public static boolean isPlaced(Block block) {
-        return isLog(block.getType()) && block.getChunk().getPersistentDataContainer()
-                .has(key(block), PersistentDataType.BYTE);
+    private static boolean tracked(Material type) {
+        return isLog(type) || DropLoader.tracks(type) || type == Material.KELP_PLANT && DropLoader.tracks(Material.KELP);
     }
 
-    private static NamespacedKey key(Block block) {
+    public static boolean isPlaced(Block block) {
+        if (!tracked(block.getType())) return false;
+        return section(block).get(index(block)) || block.getChunk().getPersistentDataContainer()
+                .has(legacyKey(block), PersistentDataType.BYTE);
+    }
+
+    private static NamespacedKey legacyKey(Block block) {
         // Local X/Z plus signed Y are unique within a chunk, including below Y=0.
         return new NamespacedKey("tfmccore", "placed_log/" + (block.getX() & 15)
                 + "/" + block.getY() + "/" + (block.getZ() & 15));
     }
 
-    private static void mark(Block block) {
-        block.getChunk().getPersistentDataContainer().set(key(block), PersistentDataType.BYTE, (byte) 1);
-    }
-
-    private static void clear(Block block) {
+    private static void mark(Block block, boolean placed) {
+        if (!placed) block.getChunk().getPersistentDataContainer().remove(legacyKey(block));
+        BitSet marks = section(block);
+        int index = index(block);
+        if (marks.get(index) == placed) return;
+        marks.set(index, placed);
         var data = block.getChunk().getPersistentDataContainer();
-        NamespacedKey key = key(block);
-        if (data.has(key, PersistentDataType.BYTE)) {
-            data.remove(key);
+        if (marks.isEmpty()) {
+            data.remove(key(block));
+        } else {
+            data.set(key(block), PersistentDataType.LONG_ARRAY, marks.toLongArray());
         }
     }
 
+    private static BitSet section(Block block) {
+        long[] marks = block.getChunk().getPersistentDataContainer()
+                .get(key(block), PersistentDataType.LONG_ARRAY);
+        return marks == null ? new BitSet() : BitSet.valueOf(marks);
+    }
+
+    private static NamespacedKey key(Block block) {
+        return new NamespacedKey("tfmccore", "placed_block/" + (block.getY() >> 4));
+    }
+
+    private static int index(Block block) {
+        return (block.getY() & 15) << 8 | (block.getZ() & 15) << 4 | (block.getX() & 15);
+    }
+
+    // Do not clear on break, burn or explosion. Events can be probes or rolled back.
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onPlace(BlockPlaceEvent event) {
-        if (!event.canBuild()) {
-            return;
-        }
-        Block block = event.getBlockPlaced();
-        if (isLog(block.getType())) {
-            mark(block);
+        if (!event.canBuild()) return;
+        if (event instanceof BlockMultiPlaceEvent multi) {
+            for (BlockState old : multi.getReplacedBlockStates()) {
+                placed(old.getBlock(), old);
+            }
         } else {
-            clear(block);
+            placed(event.getBlockPlaced(), event.getBlockReplacedState());
+        }
+    }
+
+    private static void placed(Block block, BlockState old) {
+        if (tracked(block.getType()) && old.getType() != block.getType()) mark(block, true);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onEntityChange(EntityChangeBlockEvent event) {
+        if (tracked(event.getTo())) mark(event.getBlock(), true);
+    }
+
+    private static void natural(BlockState state) {
+        Block block = state.getBlock();
+        // Aging the planted base of cane or changing kelp's tip is not new growth.
+        if (tracked(state.getType()) && block.getType() != state.getType()
+                && !(block.getType() == Material.KELP_PLANT && state.getType() == Material.KELP)) {
+            mark(block, false);
         }
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
-    public void onBreak(BlockBreakEvent event) {
-        // DropManager reads the marker at NORMAL priority, before this cleanup.
-        clear(event.getBlock());
+    public void onPlant(BlockGrowEvent event) {
+        natural(event.getNewState());
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
-    public void onBurn(BlockBurnEvent event) {
-        clear(event.getBlock());
+    public void onForm(BlockFormEvent event) {
+        natural(event.getNewState());
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
-    public void onBlockExplosion(BlockExplodeEvent event) {
-        event.blockList().forEach(PlacedLogTracker::clear);
-    }
-
-    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
-    public void onEntityExplosion(EntityExplodeEvent event) {
-        event.blockList().forEach(PlacedLogTracker::clear);
-    }
-
-    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
-    public void onGrow(StructureGrowEvent event) {
-        // Bone-meal growth can still be cancelled by the subsequent fertilize event.
-        if (event.isFromBonemeal()) {
-            return;
-        }
-        event.getBlocks().forEach(state -> clear(state.getBlock()));
+    public void onTree(StructureGrowEvent event) {
+        if (!event.isFromBonemeal()) event.getBlocks().forEach(PlacedLogTracker::natural);
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onFertilize(BlockFertilizeEvent event) {
-        event.getBlocks().forEach(state -> clear(state.getBlock()));
+        event.getBlocks().forEach(PlacedLogTracker::natural);
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -114,15 +143,15 @@ public class PlacedLogTracker implements Listener {
 
     private static void move(List<Block> blocks, BlockFace direction) {
         // Snapshot before clearing: a destination can also be another moved source.
-        List<Block> placedDestinations = blocks.stream().filter(PlacedLogTracker::isPlaced)
-                .map(block -> block.getRelative(direction)).toList();
+        Map<Block, Boolean> arrivals = new LinkedHashMap<>();
         for (Block block : blocks) {
-            clear(block);
-            // Paper includes blocks destroyed by the piston in this list too.
-            if (block.getPistonMoveReaction() != PistonMoveReaction.BREAK) {
-                clear(block.getRelative(direction));
+            if (tracked(block.getType()) && block.getPistonMoveReaction() != PistonMoveReaction.BREAK) {
+                arrivals.put(block.getRelative(direction), isPlaced(block));
             }
         }
-        placedDestinations.forEach(PlacedLogTracker::mark);
+        for (Block block : blocks) {
+            if (tracked(block.getType())) mark(block, false);
+        }
+        arrivals.forEach(PlacedLogTracker::mark);
     }
 }
