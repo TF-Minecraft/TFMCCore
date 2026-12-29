@@ -18,11 +18,11 @@ import io.papermc.paper.command.brigadier.Commands;
 import net.tfminecraft.tfmccore.Texts;
 
 /**
- * /tutorial. Everybody gets the list of stations. Helpers see the status and put stations back. Everything that changes the clean copy or restarts the server
+ * /tutorial. Everybody gets the menu of stations, and may type what they look for. Helpers see the status and put stations back. Everything that changes the clean copy or restarts the server
  * needs {@link #SAVE}: helpers have every permission on Tutorial except that one.
  */
 final class TutorialCommand {
-    static final String DESCRIPTION = "Tutorial map: status, repairs, edit mode and saves";
+    static final String DESCRIPTION = "Find a tutorial and go there";
     static final String EDIT = "tfmccore.tutorial.edit";
     static final String SAVE = "tfmccore.tutorial.save";
     static final String FIX = "tfmccore.tutorial.fix";
@@ -36,14 +36,16 @@ final class TutorialCommand {
 
     LiteralCommandNode<CommandSourceStack> build() {
         List<Station> repaired = tutorial.stations().all();
+        Course course = tutorial.menu().course();
         return Commands.literal("tutorial")
                 .executes(context -> {
                     CommandSender sender = context.getSource().getSender();
-                    tutorial.menu().show(sender);
+                    if (sender instanceof Player player) tutorial.menu().open(player);
+                    else tutorial.menu().list(sender);
                     if (List.of(EDIT, FIX, SAVE, STATUS).stream().anyMatch(sender::hasPermission)) Texts.send(sender, "tutorial.usage");
                     return Command.SINGLE_SUCCESS;
                 })
-                .then(forPlayers("go").then(station(tutorial.menu().all()).executes(withStation(tutorial.menu().all(),
+                .then(forPlayers("go").then(station(course.all()).executes(withStation(course.all(),
                         (sender, one) -> tutorial.menu().go((Player) sender, one)))))
                 .then(forPlayers("return").executes(does(sender -> tutorial.menu().giveBack((Player) sender))))
                 .then(forPlayers("empty").executes(does(sender -> tutorial.menu().empty((Player) sender, false)))
@@ -63,6 +65,16 @@ final class TutorialCommand {
                 .then(literal("reset", SAVE).executes(ready(does(tutorial::reset)))
                         .then(Commands.literal("cancel").executes(does(tutorial::cancelReset))))
                 .then(literal("undo", SAVE).executes(does(tutorial::undo)))
+                // The words above always win, whoever types them
+                .then(Commands.argument("words", StringArgumentType.greedyString()).requires(source -> source.getSender() instanceof Player)
+                        .suggests((context, builder) -> {
+                            course.suggest(builder.getRemaining()).forEach(builder::suggest);
+                            return builder.buildFuture();
+                        })
+                        .executes(context -> {
+                            tutorial.menu().search((Player) context.getSource().getSender(), StringArgumentType.getString(context, "words"));
+                            return Command.SINGLE_SUCCESS;
+                        }))
                 .build();
     }
 

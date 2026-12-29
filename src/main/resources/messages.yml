@@ -312,25 +312,134 @@ tutorial:
   failed:
     type: staff
     text: "<error>That did not work: {reason}"
-  # What everybody sees: the list of stations, and what the lanterns lend.
+  # What everybody sees. Two lines once a player who joined has a character: hello, and the two ways in.
+  welcome:
+    type: info
+    text: "Welcome, <accent>{player}</accent>! Here you learn the game by trying it."
+  welcome-ways:
+    type: info
+    text: "{start}  {look}"
+  # After the last station: only the menu is left.
+  welcome-done:
+    type: info
+    text: "You have seen every tutorial. {look}"
+  welcome-start:
+    type: info
+    text: "<hint>[New here? Start, about 10 minutes]"
+  welcome-continue:
+    type: info
+    text: "<hint>[Continue: {station}]"
+  welcome-look:
+    type: info
+    text: "<accent>[I'm looking for something]"
+  # /tutorial <words>: straight there when one station fits best, otherwise one of these.
+  search-several:
+    type: info
+    text: "Which one do you mean? {stations}"
+  search-nothing:
+    type: info
+    text: "There is no tutorial about <val>{words}</val>. {look}"
+  search-all:
+    type: info
+    text: "<hint>[See all tutorials]"
+  # At the last step of a station, in the world.
+  sign-next:
+    type: info
+    text: "<accent><b>Next: {station}</b></accent>\n<hint>Right-click to go there"
+  sign-topics:
+    type: info
+    text: "<accent><b>Next: pick a topic</b></accent>\n<hint>Right-click for all tutorials"
+  # Where the route for who is new ends.
+  sign-enough:
+    type: info
+    text: "<success><b>You know enough to play</b></success>\n<hint>Right-click for all tutorials"
+  sign-lobby:
+    type: info
+    text: "<hint>Back to the Lobby"
+  sign-all:
+    type: info
+    text: "<hint>All tutorials"
+  # The window of /tutorial: the topics, then the stations of one.
+  window:
+    type: info
+    text: "<text>What do you want to learn?"
+  window-topic:
+    type: info
+    text: "<text>{topic}"
+  window-start:
+    type: info
+    text: "<hint>New here? Start"
+  window-continue:
+    type: info
+    text: "<hint>Continue: {station}"
+  window-start-info:
+    type: info
+    text: "The basics in about 10 minutes, one station after the other\nYou can stop or skip at any time"
+  window-continue-info:
+    type: info
+    text: "Or pick anything else, in any order"
+  window-name:
+    type: info
+    text: "<accent>{name}"
+  window-seen:
+    type: info
+    text: "<success>✔</success> {station}"
+  window-new:
+    type: info
+    text: "<bullet>{station}"
+  window-open:
+    type: info
+    text: "<hint>Click to see them"
+  window-station:
+    type: info
+    text: "<val>Learn:</val> {learn}\n<val>Do:</val> {do}"
+  window-visited:
+    type: info
+    text: "<success>✔ Visited"
+  # Straight to something to try, without a lesson.
+  window-try:
+    type: info
+    text: "<val>Try:</val> <accent>{name}"
+  window-about:
+    type: info
+    text: "{about}"
+  window-use:
+    type: info
+    text: "<hint>Click to use it"
+  window-undo:
+    type: info
+    text: "<hint>Right-click to hand it back"
+  window-back:
+    type: info
+    text: "<hint>Back to all topics"
+  window-return:
+    type: info
+    text: "<accent>Hand back what was lent to you"
+  window-return-info:
+    type: info
+    text: "It also goes back when you leave a station"
+  window-spawn:
+    type: info
+    text: "<accent>Back to spawn"
+  window-spawn-info:
+    type: info
+    text: "The map of the city hangs there"
+  window-empty:
+    type: info
+    text: "<error>Empty my bags"
+  window-empty-info:
+    type: info
+    text: "You are asked again before anything is lost"
+  # The same list for the console.
   menu:
     type: list
     text: "<header>What do you want to learn?"
-  menu-area:
+  menu-topic:
     type: list
-    text: "<bullet> <accent>{area}</accent>: {stations}"
+    text: "<bullet><accent>{topic}</accent>: {stations}"
   menu-go:
     type: info
     text: "<hint>Click to go there"
-  menu-bags:
-    type: list
-    text: "{return}  {empty}"
-  menu-return:
-    type: info
-    text: "<hint>[Hand back what was lent to you]"
-  menu-empty:
-    type: info
-    text: "<error>[Empty my bags]"
   arrived:
     type: info
     text: "This is <accent>{station}</accent>."
