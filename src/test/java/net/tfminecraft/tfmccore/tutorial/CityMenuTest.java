@@ -45,6 +45,7 @@ class CityMenuTest {
   private final World world = mock(World.class);
   private final Player player = mock(Player.class);
   private final Kits kits = mock(Kits.class);
+  private final Lobby lobby = mock(Lobby.class);
   private final List<Runnable> later = new ArrayList<>();
   private final List<String> log = new ArrayList<>();
   private final Station spawn = station("spawn", "Spawn", "", 0);
@@ -93,7 +94,19 @@ class CityMenuTest {
     config.loadFromString("{start: {name: Start here, icon: COMPASS}, fight: {name: Fight, icon: nonsense}, empty: {name: Empty}, wrong: 1}");
     course = new Course(config, all, logger);
     visits = new Visits(all);
-    menu = new CityMenu(plugin, course, kits, visits);
+    YamlConfiguration shortcuts = new YamlConfiguration();
+    shortcuts.loadFromString("""
+        dummies: {name: Dummies, icon: ARMOR_STAND, about: Hit them, go: guns, place: [310, 1, 2, 90, 5]}
+        gear:
+          name: Practice gear
+          about: Free gear
+          page:
+            iron: {name: Iron, about: All iron, run: tfmc kit iron, undo: tfmc kit iron remove}
+            magic: {name: Magic, about: Every spell, run: tfmc magic help}
+        magic: {name: Magic, about: To the ring, go: quick_chat}
+        wrong: 1
+        """);
+    menu = new CityMenu(plugin, course, Shortcut.all(shortcuts), kits, visits, lobby);
     windows = new FakeWindows(server, player);
   }
 
@@ -103,7 +116,11 @@ class CityMenuTest {
   }
 
   private void click(int slot) {
-    windows.click(slot);
+    click(slot, true);
+  }
+
+  private void click(int slot, boolean left) {
+    windows.click(slot, left);
     List<Runnable> now = List.copyOf(later);
     later.clear();
     now.forEach(Runnable::run);
@@ -206,15 +223,15 @@ class CityMenuTest {
   void theWindowShowsTheTopicsAndLeadsToAStation() {
     menu.open(player);
     assertEquals("What do you want to learn?", windows.title);
-    assertEquals("New here? Start: Takes you to Character", windows.buttons.get(4));
+    assertEquals("New here? Start: The basics in about 10 minutes, one station after the other / You can stop or skip at any time", windows.buttons.get(4));
     assertEquals("Start here: ■ Character / ■ Quick chat / Click to see them", windows.buttons.get(12));
-    assertEquals(Set.of(4, 12, 13, 36, 40, 44), windows.buttons.keySet());
+    assertEquals(Set.of(4, 12, 13, 36, 37, 38, 45, 49, 53), windows.buttons.keySet());
     click(20);
     click(60);
     click(13);
     assertEquals("Fight", windows.title);
-    assertEquals(Map.of(12, "Guns: Learn: to guns / Do: a guns / Not visited yet / Click to go there",
-        13, "Fights and death: Learn: to fights_and_death / Do: a fights_and_death / Not visited yet / Click to go there",
+    assertEquals(Map.of(12, "Guns: Learn: to guns / Do: a guns / Click to go there",
+        13, "Fights and death: Learn: to fights_and_death / Do: a fights_and_death / Click to go there",
         22, "Back to all topics"), windows.buttons);
     click(22);
     click(13);
@@ -223,7 +240,7 @@ class CityMenuTest {
     assertEquals(List.of("This is Guns."), said.only(player));
     verify(player).teleportAsync(new Location(world, 300, 0, 0, 0, 0));
     menu.open(player);
-    assertEquals("Continue: Fights and death: Takes you to Fights and death", windows.buttons.get(4));
+    assertEquals("Continue: Fights and death: Or pick anything else, in any order", windows.buttons.get(4));
     assertEquals("Fight: ✔ Guns / ■ Fights and death / Click to see them", windows.buttons.get(13));
     click(13);
     assertTrue(windows.buttons.get(12).contains("✔ Visited"));
@@ -235,19 +252,46 @@ class CityMenuTest {
   @Test
   void theOtherButtonsDoWhatTheySay() {
     menu.open(player);
-    click(36);
+    click(45);
     assertEquals(List.of("Nothing you carry was lent to you."), said.only(player));
     assertFalse(windows.isOpen());
     menu.open(player);
-    click(40);
+    click(49);
     assertEquals(List.of("This is Spawn."), said.only(player));
     assertNull(visited);
     menu.open(player);
-    click(44);
+    click(53);
     assertEquals(List.of("Everything you carry and wear will be gone for good. [Empty my bags]"), said.only(player));
     menu.open(player);
     click(4);
     assertEquals(List.of("This is Character."), said.only(player));
+  }
+
+  @Test
+  void whoWantsToTrySomethingIsThereAtOnce() {
+    menu.open(player);
+    assertEquals("Try: Dummies: Hit them / Click to go there", windows.buttons.get(36));
+    assertEquals("Try: Practice gear: Free gear / Click to see them", windows.buttons.get(37));
+    click(36, false);
+    said.nothing();
+    click(37);
+    assertEquals("Practice gear", windows.title);
+    assertEquals(Map.of(12, "Iron: All iron / Click to use it / Right-click to hand it back", 13, "Magic: Every spell / Click to use it",
+        22, "Back to all topics"), windows.buttons);
+    click(12, false);
+    verify(player).chat("/tfmc kit iron remove");
+    click(12);
+    verify(player).chat("/tfmc kit iron");
+    assertEquals("What do you want to learn?", windows.title);
+    assertTrue(windows.isOpen());
+    click(36);
+    assertFalse(windows.isOpen());
+    verify(player).teleportAsync(new Location(world, 310, 1, 2, 90, 5));
+    assertEquals(List.of("This is Guns."), said.only(player));
+    menu.open(player);
+    click(38);
+    verify(player).teleportAsync(new Location(world, 200, 0, 0, 0, 0));
+    assertEquals(List.of(), Shortcut.all(null));
   }
 
   @Test
@@ -264,7 +308,7 @@ class CityMenuTest {
   @Test
   void aNewcomerStartsAndOthersGoOn() {
     menu.welcome(player);
-    assertEquals(List.of("Welcome, Visitor! Here you learn the game by trying it.", "[New here? Start]  [I'm looking for something]"), said.only(player));
+    assertEquals(List.of("Welcome, Visitor! Here you learn the game by trying it.", "[New here? Start, about 10 minutes]  [I'm looking for something]"), said.only(player));
     visited = "character";
     menu.welcome(player);
     assertEquals("[Continue: Quick chat]  [I'm looking for something]", said.only(player).getLast());
@@ -323,10 +367,12 @@ class CityMenuTest {
     Signs signs = new Signs(menu);
     signs.look(null);
     signs.look(world);
-    assertEquals(12, standing.size());
+    assertEquals(14, standing.size());
     assertTrue(standing.containsValue("105.0 " + (1 + (double) 0.3f) + " Next: Quick chat\nRight-click to go there"), standing.toString());
     assertTrue(standing.containsValue("105.0 1.0 All tutorials"));
-    assertTrue(standing.containsValue("205.0 1.0 Next: pick a topic\nRight-click for all tutorials"));
+    assertTrue(standing.containsValue("205.0 " + (1 + (double) 0.3f) + " You know enough to play\nRight-click for all tutorials"));
+    assertTrue(standing.containsValue("205.0 1.0 Back to the Lobby"));
+    assertTrue(standing.containsValue("405.0 1.0 Next: pick a topic\nRight-click for all tutorials"));
     assertFalse(rightClick(signs, player, EquipmentSlot.HAND));
     assertTrue(rightClick(signs, box("105.0 " + (1 + (double) 0.3f)), EquipmentSlot.OFF_HAND));
     said.nothing();
@@ -334,6 +380,12 @@ class CityMenuTest {
     assertEquals(List.of("This is Quick chat."), said.only(player));
     assertEquals("character,quick_chat", visited);
     rightClick(signs, box("205.0 1.0"), EquipmentSlot.HAND);
+    verify(lobby).send(player);
+    assertFalse(windows.isOpen());
+    rightClick(signs, box("405.0 1.0"), EquipmentSlot.HAND);
+    assertTrue(windows.isOpen());
+    player.closeInventory();
+    rightClick(signs, box("205.0 " + (1 + (double) 0.3f)), EquipmentSlot.HAND);
     assertTrue(windows.isOpen());
 
     Set<Entity> before = Set.copyOf(standing.keySet());
@@ -342,7 +394,7 @@ class CityMenuTest {
     valid = false;
     signs.look(world);
     valid = true;
-    assertEquals(12, standing.size());
+    assertEquals(14, standing.size());
     assertTrue(standing.keySet().stream().noneMatch(before::contains));
     signs.close();
     assertEquals(Map.of(), standing);

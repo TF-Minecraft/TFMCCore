@@ -470,7 +470,7 @@ class TutorialServerTest {
     said.nothing();
     when(player.isOnline()).thenReturn(true);
     welcome.getValue().run();
-    assertEquals(List.of("Welcome, Builder! Here you learn the game by trying it.", "[New here? Start]  [I'm looking for something]"), said.only(player));
+    assertEquals(List.of("Welcome, Builder! Here you learn the game by trying it.", "[New here? Start, about 10 minutes]  [I'm looking for something]"), said.only(player));
   }
 
   // ---- stations ----

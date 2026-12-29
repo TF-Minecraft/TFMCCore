@@ -88,6 +88,7 @@ final class PracticeMenu extends Window {
 
     @Override
     void select(InventoryClickEvent event) {
+        if (!event.isLeftClick()) return;
         Player visitor = (Player) event.getWhoClicked();
         if (!target.body.isValid() || target.body.getWorld() != visitor.getWorld()
                 || target.body.getLocation().distanceSquared(visitor.getLocation()) > 36) return;

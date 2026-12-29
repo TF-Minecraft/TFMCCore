@@ -23,7 +23,8 @@ import net.tfminecraft.tfmccore.Texts;
 
 /**
  * Where a station ends, two lines to right-click: the next station, and all tutorials. At the end of a topic only the
- * second. They are never saved, and never load a chunk to be there.
+ * second, and where the first topic ends also the way back to the Lobby. They are never saved, and never load a chunk
+ * to be there.
  */
 final class Signs implements Listener {
     /** About 13 blocks: nobody needs them from another station. */
@@ -56,6 +57,11 @@ final class Signs implements Listener {
 
     private List<Entity> place(World world, Station station, Location at) {
         Station next = city.course().next(station);
+        if (city.course().endsRoute(station)) {
+            Location above = at.clone().add(0, LOW, 0);
+            return List.of(text(world, above, Texts.part("tutorial.sign-enough")), box(world, above, HIGH, city::open),
+                    text(world, at, Texts.part("tutorial.sign-lobby")), box(world, at, LOW, city::leave));
+        }
         if (next == null) {
             return List.of(text(world, at, Texts.part("tutorial.sign-topics")), box(world, at, HIGH, city::open));
         }

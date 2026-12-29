@@ -325,7 +325,7 @@ tutorial:
     text: "You have seen every tutorial. {look}"
   welcome-start:
     type: info
-    text: "<hint>[New here? Start]"
+    text: "<hint>[New here? Start, about 10 minutes]"
   welcome-continue:
     type: info
     text: "<hint>[Continue: {station}]"
@@ -349,6 +349,13 @@ tutorial:
   sign-topics:
     type: info
     text: "<accent><b>Next: pick a topic</b></accent>\n<hint>Right-click for all tutorials"
+  # Where the route for who is new ends.
+  sign-enough:
+    type: info
+    text: "<success><b>You know enough to play</b></success>\n<hint>Right-click for all tutorials"
+  sign-lobby:
+    type: info
+    text: "<hint>Back to the Lobby"
   sign-all:
     type: info
     text: "<hint>All tutorials"
@@ -367,7 +374,10 @@ tutorial:
     text: "<hint>Continue: {station}"
   window-start-info:
     type: info
-    text: "Takes you to <accent>{station}</accent>"
+    text: "The basics in about 10 minutes, one station after the other\nYou can stop or skip at any time"
+  window-continue-info:
+    type: info
+    text: "Or pick anything else, in any order"
   window-name:
     type: info
     text: "<accent>{name}"
@@ -386,9 +396,19 @@ tutorial:
   window-visited:
     type: info
     text: "<success>✔ Visited"
-  window-not-visited:
+  # Straight to something to try, without a lesson.
+  window-try:
     type: info
-    text: "<muted>Not visited yet"
+    text: "<val>Try:</val> <accent>{name}"
+  window-about:
+    type: info
+    text: "{about}"
+  window-use:
+    type: info
+    text: "<hint>Click to use it"
+  window-undo:
+    type: info
+    text: "<hint>Right-click to hand it back"
   window-back:
     type: info
     text: "<hint>Back to all topics"

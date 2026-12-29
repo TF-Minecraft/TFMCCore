@@ -161,13 +161,15 @@ public final class TutorialServer implements Listener {
         List<Station> all = Station.all(config, plugin.getLogger());
         visits = new Visits(all);
         kits = new Kits(plugin, all, visits);
-        menu = new CityMenu(plugin, new Course(config.getConfigurationSection("topics"), all, plugin.getLogger()), kits, visits);
+        Lobby lobby = new Lobby(plugin, config.getString("lobby", "lobby"));
+        menu = new CityMenu(plugin, new Course(config.getConfigurationSection("topics"), all, plugin.getLogger()),
+                Shortcut.all(config.getConfigurationSection("try")), kits, visits, lobby);
         signs = new Signs(menu);
         if (config.isConfigurationSection("wall-map")) wall = new WallMap(config.getConfigurationSection("wall-map"), all, menu::go);
         stations = new StationKeeper(plugin, safe ? all : List.of(),
                 new StationRepair(plugin, copies, worker, main), new Culprits(plugin.getServer()), worker, main, clock,
                 () -> savePlanned, builders.keySet(), Duration.ofMinutes(config.getInt("repair-after-minutes", 10)));
-        fullReset = new FullReset(plugin, config.getString("lobby", "lobby"));
+        fullReset = new FullReset(plugin, lobby);
         plugin.getServer().getScheduler().runTaskTimer(plugin, () -> {
             stations.look();
             visits.look(plugin.getServer().getOnlinePlayers());

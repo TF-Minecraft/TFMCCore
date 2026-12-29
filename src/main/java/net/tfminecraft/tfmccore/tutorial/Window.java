@@ -25,7 +25,7 @@ abstract class Window implements InventoryHolder {
         inventory = player.getServer().createInventory(this, size, title);
     }
 
-    /** A plain left click, also one in the player's own inventory below. */
+    /** A plain left or right click, also one in the player's own inventory below. */
     abstract void select(InventoryClickEvent event);
 
     final void button(int slot, Material icon, Component title, List<Component> lore) {
@@ -60,7 +60,7 @@ abstract class Window implements InventoryHolder {
         public void click(InventoryClickEvent event) {
             if (event.getInventory().getHolder() instanceof Window window) {
                 event.setCancelled(true);
-                if (event.isLeftClick() && !event.isShiftClick()) window.select(event);
+                if ((event.isLeftClick() || event.isRightClick()) && !event.isShiftClick()) window.select(event);
             }
         }
 

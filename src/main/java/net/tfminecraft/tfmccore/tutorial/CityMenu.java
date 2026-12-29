@@ -23,22 +23,34 @@ final class CityMenu {
 
     private final Plugin plugin;
     private final Course course;
+    private final List<Shortcut> shortcuts;
     private final Kits kits;
     private final Visits visits;
+    private final Lobby lobby;
 
-    CityMenu(Plugin plugin, Course course, Kits kits, Visits visits) {
+    CityMenu(Plugin plugin, Course course, List<Shortcut> shortcuts, Kits kits, Visits visits, Lobby lobby) {
         this.plugin = plugin;
         this.course = course;
+        this.shortcuts = shortcuts;
         this.kits = kits;
         this.visits = visits;
+        this.lobby = lobby;
     }
 
     Course course() {
         return course;
     }
 
+    List<Shortcut> shortcuts() {
+        return shortcuts;
+    }
+
     Visits visits() {
         return visits;
+    }
+
+    void leave(Player player) {
+        lobby.send(player);
     }
 
     void later(Runnable work) {
@@ -86,13 +98,28 @@ final class CityMenu {
         return Texts.part(key, values).clickEvent(ClickEvent.runCommand(command));
     }
 
+    /** Straight to what a shortcut is about, or its command as if the player typed it. */
+    void use(Player player, Shortcut shortcut) {
+        for (Station station : course.all()) {
+            if (station.id().equals(shortcut.go())) go(player, station, shortcut.place().isEmpty() ? station.place() : shortcut.place());
+        }
+        type(player, shortcut.run());
+    }
+
+    void type(Player player, String command) {
+        if (!command.isEmpty()) player.chat("/" + command); // the kits listen for what players type
+    }
+
     void go(Player player, Station station) {
+        go(player, station, station.place());
+    }
+
+    private void go(Player player, Station station, List<Float> place) {
         World city = plugin.getServer().getWorld(MapData.WORLD);
         if (city == null) {
             Texts.send(player, "tutorial.no-way");
             return;
         }
-        List<Float> place = station.place();
         player.teleportAsync(new Location(city, place.get(0), place.get(1), place.get(2), place.get(3), place.get(4)))
                 .exceptionally(failure -> false).thenAccept(there -> {
             Texts.send(player, there ? "tutorial.arrived" : "tutorial.no-way", "station", station.name());

@@ -48,6 +48,11 @@ final class Course {
         return topics;
     }
 
+    /** Whether the first topic ends here, the way for who is new. */
+    boolean endsRoute(Station station) {
+        return !topics.isEmpty() && topics.getFirst().stations().getLast().equals(station);
+    }
+
     /** The next station of the same topic, or null at its end. */
     Station next(Station station) {
         for (Topic topic : topics) {

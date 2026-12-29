@@ -9,30 +9,25 @@ import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.scheduler.BukkitTask;
 
-import com.google.common.io.ByteArrayDataOutput;
-import com.google.common.io.ByteStreams;
-
 import net.tfminecraft.tfmccore.Texts;
 
 /** {@code /tutorial reset}: a minute's notice, everyone to the Lobby, then a restart, which puts the map back. */
 final class FullReset {
-    private static final String PROXY = "BungeeCord";
     private static final int NOTICE = 60;
     private static final Set<Integer> SAID = Set.of(60, 30, 10, 5);
     /** Seconds between the move to the Lobby and the stop. */
     private static final int MOVING = 3;
 
     private final Plugin plugin;
-    private final String lobby;
+    private final Lobby lobby;
     private BukkitTask running;
     private int left;
     /** Who was sent to the Lobby already. */
     private final Set<UUID> sent = new HashSet<>();
 
-    FullReset(Plugin plugin, String lobby) {
+    FullReset(Plugin plugin, Lobby lobby) {
         this.plugin = plugin;
         this.lobby = lobby;
-        plugin.getServer().getMessenger().registerOutgoingPluginChannel(plugin, PROXY);
     }
 
     void start(CommandSender sender) {
@@ -66,11 +61,7 @@ final class FullReset {
     }
 
     private void toLobby(Player player) {
-        if (!sent.add(player.getUniqueId())) return;
-        ByteArrayDataOutput connect = ByteStreams.newDataOutput();
-        connect.writeUTF("Connect");
-        connect.writeUTF(lobby);
-        player.sendPluginMessage(plugin, PROXY, connect.toByteArray());
+        if (sent.add(player.getUniqueId())) lobby.send(player);
     }
 
     private void everyone(String key, Object... values) {

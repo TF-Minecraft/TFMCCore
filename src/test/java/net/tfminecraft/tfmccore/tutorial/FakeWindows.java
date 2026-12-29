@@ -74,10 +74,15 @@ final class FakeWindows implements AutoCloseable {
   }
 
   void click(int slot) {
+    click(slot, true);
+  }
+
+  void click(int slot, boolean left) {
     InventoryClickEvent event = mock(InventoryClickEvent.class);
     when(event.getInventory()).thenReturn(open);
     when(event.getWhoClicked()).thenReturn(player);
-    when(event.isLeftClick()).thenReturn(true);
+    when(event.isLeftClick()).thenReturn(left);
+    when(event.isRightClick()).thenReturn(!left);
     when(event.getRawSlot()).thenReturn(slot);
     new Window.Clicks().click(event);
     verify(event).setCancelled(true);
