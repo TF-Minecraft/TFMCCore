@@ -87,12 +87,7 @@ public final class Texts {
      */
     public static void send(CommandSender to, String key, Object... values) {
         try {
-            Arg[] args = new Arg[values.length / 2];
-            for (int i = 0; i < args.length; i++) {
-                String name = (String) values[2 * i];
-                args[i] = values[2 * i + 1] instanceof Component part ? Arg.component(name, part) : Arg.text(name, values[2 * i + 1]);
-            }
-            Message message = messages.get(key, MessageType.INFO, args);
+            Message message = messages.get(key, MessageType.INFO, args(values));
             if (!message.plain().isBlank()) {
                 message.send(to);
             }
@@ -113,8 +108,32 @@ public final class Texts {
     }
 
     /** A text to put into another one, such as a word to click on. */
-    public static Component part(String key) {
-        return messages.get(key, MessageType.INFO).component();
+    public static Component part(String key, Object... values) {
+        return messages.get(key, MessageType.INFO, args(values)).component();
+    }
+
+    /** The name of an item in a menu, or one line below it. */
+    public static Component item(String key, Object... values) {
+        return messages.get(key, MessageType.INFO, args(values)).item();
+    }
+
+    /** The lines below an item in a menu. */
+    public static List<Component> lore(String key, Object... values) {
+        return messages.get(key, MessageType.INFO, args(values)).itemLines();
+    }
+
+    /** The title of a menu, which has a light background. */
+    public static Component title(String key, Object... values) {
+        return messages.get(key, MessageType.INFO, args(values)).onLightBackground().component();
+    }
+
+    private static Arg[] args(Object... values) {
+        Arg[] args = new Arg[values.length / 2];
+        for (int i = 0; i < args.length; i++) {
+            String name = (String) values[2 * i];
+            args[i] = values[2 * i + 1] instanceof Component part ? Arg.component(name, part) : Arg.text(name, values[2 * i + 1]);
+        }
+        return args;
     }
 
     /** A MiniMessage line from tfmc.yml, guide.yml or guide-search.yml, which may use the shared colours such as accent. */

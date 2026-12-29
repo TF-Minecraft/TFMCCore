@@ -1,17 +1,14 @@
 package net.tfminecraft.tfmccore.tutorial;
 
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 
 import org.bukkit.Location;
-import org.bukkit.Server;
 import org.bukkit.World;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.CraftingInventory;
 import org.bukkit.inventory.Inventory;
+import org.bukkit.plugin.Plugin;
 
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.JoinConfiguration;
@@ -19,43 +16,78 @@ import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.tfminecraft.tfmccore.Texts;
 
-/** The list of stations in chat, by area, and what a visitor can do besides: go there, hand the kit back, empty the bags. */
+/** Finding a station and going there, and what a visitor can do besides: hand the kit back, empty the bags. */
 final class CityMenu {
-    private final Server server;
-    private final List<Station> stations;
+    static final String SPAWN = "spawn";
+    private static final JoinConfiguration COMMAS = JoinConfiguration.separator(Component.text(", ", NamedTextColor.GRAY));
+
+    private final Plugin plugin;
+    private final Course course;
     private final Kits kits;
+    private final Visits visits;
 
-    CityMenu(Server server, List<Station> stations, Kits kits) {
-        this.server = server;
-        this.stations = stations;
+    CityMenu(Plugin plugin, Course course, Kits kits, Visits visits) {
+        this.plugin = plugin;
+        this.course = course;
         this.kits = kits;
+        this.visits = visits;
     }
 
-    List<Station> all() {
-        return stations;
+    Course course() {
+        return course;
     }
 
-    void show(CommandSender sender) {
-        Component hover = Texts.part("tutorial.menu-go");
-        Map<String, List<Component>> areas = new LinkedHashMap<>();
-        for (Station station : stations) {
-            Component name = Component.text(station.name(), NamedTextColor.WHITE).hoverEvent(hover)
-                    .clickEvent(ClickEvent.runCommand("/tutorial go " + station.id()));
-            areas.computeIfAbsent(station.area(), area -> new ArrayList<>()).add(name);
-        }
+    Visits visits() {
+        return visits;
+    }
+
+    void later(Runnable work) {
+        plugin.getServer().getScheduler().runTask(plugin, work);
+    }
+
+    void open(Player player) {
+        player.openInventory(new StationMenu(this, player).getInventory());
+    }
+
+    /** The same as text, for the console. */
+    void list(CommandSender sender) {
         Texts.send(sender, "tutorial.menu");
-        JoinConfiguration commas = JoinConfiguration.separator(Component.text(", ", NamedTextColor.GRAY));
-        areas.forEach((area, names) -> Texts.send(sender, "tutorial.menu-area", "area", area, "stations", Component.join(commas, names)));
-        Texts.send(sender, "tutorial.menu-bags", "return", button("tutorial.menu-return", "/tutorial return"),
-                "empty", button("tutorial.menu-empty", "/tutorial empty"));
+        for (Course.Topic topic : course.topics()) {
+            Texts.send(sender, "tutorial.menu-topic", "topic", topic.name(), "stations", names(topic.stations()));
+        }
     }
 
-    private static Component button(String key, String command) {
-        return Texts.part(key).clickEvent(ClickEvent.runCommand(command));
+    /** Says hello and shows the two ways in: the route, and the menu. */
+    void welcome(Player player) {
+        Texts.send(player, "tutorial.welcome", "player", player.getName());
+        List<String> visited = visits.of(player);
+        Station resume = course.resume(visited);
+        Component look = button("tutorial.welcome-look", "/tutorial");
+        if (resume == null) Texts.send(player, "tutorial.welcome-done", "look", look);
+        else Texts.send(player, "tutorial.welcome-ways", "start", button(visited.isEmpty() ? "tutorial.welcome-start" : "tutorial.welcome-continue",
+                "/tutorial go " + resume.id(), "station", resume.name()), "look", look);
+    }
+
+    /** Straight to the station these words mean, or a list to choose from. */
+    void search(Player player, String words) {
+        List<Station> found = course.find(words);
+        if (found.size() == 1) go(player, found.getFirst());
+        else if (found.isEmpty()) Texts.send(player, "tutorial.search-nothing", "words", words, "look", button("tutorial.search-all", "/tutorial"));
+        else Texts.send(player, "tutorial.search-several", "stations", names(found));
+    }
+
+    private static Component names(List<Station> stations) {
+        Component hover = Texts.part("tutorial.menu-go");
+        return Component.join(COMMAS, stations.stream().map(station -> Component.text(station.name(), NamedTextColor.WHITE)
+                .hoverEvent(hover).clickEvent(ClickEvent.runCommand("/tutorial go " + station.id()))).toList());
+    }
+
+    private static Component button(String key, String command, Object... values) {
+        return Texts.part(key, values).clickEvent(ClickEvent.runCommand(command));
     }
 
     void go(Player player, Station station) {
-        World city = server.getWorld(MapData.WORLD);
+        World city = plugin.getServer().getWorld(MapData.WORLD);
         if (city == null) {
             Texts.send(player, "tutorial.no-way");
             return;
@@ -64,7 +96,9 @@ final class CityMenu {
         player.teleportAsync(new Location(city, place.get(0), place.get(1), place.get(2), place.get(3), place.get(4)))
                 .exceptionally(failure -> false).thenAccept(there -> {
             Texts.send(player, there ? "tutorial.arrived" : "tutorial.no-way", "station", station.name());
-            if (there && !station.guide().isEmpty()) Texts.send(player, "tutorial.arrived-guide", "topic", station.guide());
+            if (!there) return;
+            visits.add(player, station);
+            if (!station.guide().isEmpty()) Texts.send(player, "tutorial.arrived-guide", "topic", station.guide());
         });
     }
 

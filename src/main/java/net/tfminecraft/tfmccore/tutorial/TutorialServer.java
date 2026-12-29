@@ -42,6 +42,8 @@ public final class TutorialServer implements Listener {
     private static final long SPARE = 5L << 30;
     private static final long LOOK_TICKS = 100;
     private static final long KIT_TICKS = 10;
+    /** After choosing a character, so the other lines of a join come first. */
+    private static final long WELCOME_TICKS = 40;
 
     private final JavaPlugin plugin;
     private final CleanCopies copies;
@@ -50,6 +52,8 @@ public final class TutorialServer implements Listener {
     private final Clock clock;
     private final Map<UUID, String> builders = new LinkedHashMap<>();
     private final Set<UUID> visitors = new HashSet<>();
+    /** Who joined and was not welcomed yet. */
+    private final Set<UUID> arriving = new HashSet<>();
     private final YamlConfiguration config;
     private final ExecutorService worker = Executors.newSingleThreadExecutor(
             work -> Thread.ofPlatform().daemon().name("TFMCCore tutorial").unstarted(work));
@@ -57,8 +61,11 @@ public final class TutorialServer implements Listener {
     private FullReset fullReset;
     private Kits kits;
     private CityMenu menu;
+    private Visits visits;
+    private Signs signs;
     private WallMap wall;
     private Training training;
+    private boolean choosesCharacter;
     private boolean safe;
     private boolean savePlanned;
 
@@ -128,6 +135,11 @@ public final class TutorialServer implements Listener {
                 event -> event.registrar().register(command.build(), TutorialCommand.DESCRIPTION));
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
         plugin.getServer().getPluginManager().registerEvents(kits, plugin);
+        plugin.getServer().getPluginManager().registerEvents(signs, plugin);
+        plugin.getServer().getPluginManager().registerEvents(new Window.Clicks(), plugin);
+        // Installed, not enabled: the server enables RPCharacters after this plugin
+        choosesCharacter = plugin.getServer().getPluginManager().getPlugin("RPCharacters") != null;
+        if (choosesCharacter) plugin.getServer().getPluginManager().registerEvents(new Arrivals(this::arrived), plugin);
         if (wall != null) plugin.getServer().getPluginManager().registerEvents(wall, plugin);
         if (config.isConfigurationSection("training")) {
             training = new Training(plugin, config.getConfigurationSection("training"));
@@ -136,6 +148,8 @@ public final class TutorialServer implements Listener {
     }
 
     public void close() {
+        Window.closeAll(plugin.getServer());
+        if (signs != null) signs.close();
         if (training != null) training.close();
     }
 
@@ -145,8 +159,10 @@ public final class TutorialServer implements Listener {
         // Where a lock of the reset does not hold, this may not be Tutorial's map or its clean copy
         safe = report != null && report.version() > 0;
         List<Station> all = Station.all(config, plugin.getLogger());
-        kits = new Kits(plugin, all);
-        menu = new CityMenu(plugin.getServer(), all, kits);
+        visits = new Visits(all);
+        kits = new Kits(plugin, all, visits);
+        menu = new CityMenu(plugin, new Course(config.getConfigurationSection("topics"), all, plugin.getLogger()), kits, visits);
+        signs = new Signs(menu);
         if (config.isConfigurationSection("wall-map")) wall = new WallMap(config.getConfigurationSection("wall-map"), all, menu::go);
         stations = new StationKeeper(plugin, safe ? all : List.of(),
                 new StationRepair(plugin, copies, worker, main), new Culprits(plugin.getServer()), worker, main, clock,
@@ -154,6 +170,8 @@ public final class TutorialServer implements Listener {
         fullReset = new FullReset(plugin, config.getString("lobby", "lobby"));
         plugin.getServer().getScheduler().runTaskTimer(plugin, () -> {
             stations.look();
+            visits.look(plugin.getServer().getOnlinePlayers());
+            signs.look(plugin.getServer().getWorld(MapData.WORLD));
             if (training != null) training.look(plugin.getServer().getWorld(config.getString("training.world", MapData.WORLD)));
             if (wall != null) wall.look(plugin.getServer().getWorld(MapData.WORLD));
         }, LOOK_TICKS, LOOK_TICKS);
@@ -165,6 +183,16 @@ public final class TutorialServer implements Listener {
         Player player = event.getPlayer();
         visitors.add(player.getUniqueId());
         if (builders.containsKey(player.getUniqueId())) remind(player);
+        arriving.add(player.getUniqueId());
+        if (!choosesCharacter) arrived(player);
+    }
+
+    /** Once per join, when the player stands in the city: changing the character later is no new visit. */
+    void arrived(Player player) {
+        if (!arriving.remove(player.getUniqueId())) return;
+        plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
+            if (player.isOnline()) menu.welcome(player);
+        }, WELCOME_TICKS);
     }
 
     // ---- the commands ----

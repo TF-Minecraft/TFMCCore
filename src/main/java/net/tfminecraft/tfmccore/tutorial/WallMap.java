@@ -1,9 +1,11 @@
 package net.tfminecraft.tfmccore.tutorial;
 
+import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.Point;
 import java.awt.Rectangle;
+import java.awt.geom.Line2D;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.List;
@@ -35,7 +37,9 @@ import org.bukkit.util.Vector;
  */
 final class WallMap implements Listener {
     private static final int TILE = 128;
-    private static final int MARKER = 4;
+    private static final int MARKER = 3;
+    private static final int HEIGHT = 12;
+    private static final int ROUNDS = 30;
     private static final int REACH = 9;
     private static final Color BOX = new Color(24, 24, 32);
     /** Uniform TFMC gold for all markers, connector lines and label borders. */
@@ -90,43 +94,97 @@ final class WallMap implements Listener {
 
     private void draw(List<Station> stations) {
         Graphics2D pen = image.createGraphics();
-        List<Rectangle> taken = new ArrayList<>();
         for (Station station : stations) {
             Point at = new Point(Math.round(station.place().get(0)) - west, Math.round(station.place().get(2)) - north);
-            taken.add(new Rectangle(at.x - MARKER, at.y - MARKER, 2 * MARKER + 1, 2 * MARKER + 1));
             labels.add(new Label(station, at, new Rectangle()));
         }
-        for (Label label : labels) {
-            label.name().setBounds(free(label.marker(), width(label.station().name()) + 5, taken));
-            taken.add(new Rectangle(label.name()));
-            pen.setColor(GOLD);
-            pen.drawLine(label.marker().x, label.marker().y, (int) label.name().getCenterX(), (int) label.name().getCenterY());
+        arrange();
+        for (Color colour : List.of(BOX, GOLD)) {
+            pen.setColor(colour);
+            pen.setStroke(new BasicStroke(colour == BOX ? 3 : 1)); // a dark edge, so the line shows on any ground
+            for (Label label : labels) {
+                Point end = end(label.marker(), label.name());
+                pen.drawLine(label.marker().x, label.marker().y, end.x, end.y);
+            }
         }
         for (Label label : labels) {
             pen.setColor(Color.WHITE);
             pen.fillOval(label.marker().x - MARKER, label.marker().y - MARKER, 2 * MARKER + 1, 2 * MARKER + 1);
             pen.setColor(GOLD);
             pen.fillOval(label.marker().x - MARKER + 1, label.marker().y - MARKER + 1, 2 * MARKER - 1, 2 * MARKER - 1);
-            sign(pen, label.name(), label.station().name());
         }
+        for (Label label : labels) sign(pen, label.name(), label.station().name());
         pen.dispose();
     }
 
-    /** The nearest place around a marker where a name covers no other name or marker. */
-    private Rectangle free(Point at, int width, List<Rectangle> taken) {
-        int height = 12;
+    /**
+     * Gives every name a place of its own: near its marker, with a line that crosses no other line, name or marker. Each
+     * name in turn takes the best place the others leave it, until nobody moves any more.
+     */
+    private void arrange() {
+        List<List<Rectangle>> places = labels.stream().map(label -> places(label.marker(), width(label.station().name()) + 5)).toList();
+        for (int i = 0; i < labels.size(); i++) labels.get(i).name().setBounds(places.get(i).getFirst());
+        boolean moved = true;
+        for (int round = 0; moved && round < ROUNDS; round++) {
+            moved = false;
+            for (int i = 0; i < labels.size(); i++) {
+                Label label = labels.get(i);
+                Rectangle best = label.name().getBounds();
+                double least = trouble(label, best);
+                for (Rectangle place : places.get(i)) {
+                    double trouble = trouble(label, place);
+                    if (trouble < least) {
+                        least = trouble;
+                        best = place;
+                    }
+                }
+                moved |= !best.equals(label.name());
+                label.name().setBounds(best);
+            }
+        }
+    }
+
+    /** The places around a marker inside the map, the nearest ones first. */
+    private List<Rectangle> places(Point at, int width) {
         Rectangle whole = new Rectangle(2, 2, image.getWidth() - 4, image.getHeight() - 4);
-        for (int away = MARKER + 3; away < 60; away += 4) {
-            for (int side : new int[] {0, 180, 90, 270, 45, 135, 225, 315}) {
+        List<Rectangle> places = new ArrayList<>();
+        for (int away = MARKER + 3; away < 100; away += 4) {
+            for (int side = 0; side < 360; side += 15) {
                 double x = Math.cos(Math.toRadians(side));
                 double y = Math.sin(Math.toRadians(side));
                 Rectangle name = new Rectangle((int) Math.round(at.x + x * (away + width / 2.0) - width / 2.0),
-                        (int) Math.round(at.y + y * (away + height / 2.0) - height / 2.0), width, height);
-                if (whole.contains(name) && taken.stream().noneMatch(name::intersects)) return name;
+                        (int) Math.round(at.y + y * (away + HEIGHT / 2.0) - HEIGHT / 2.0), width, HEIGHT);
+                if (whole.contains(name)) places.add(name);
             }
         }
-        return new Rectangle(Math.max(whole.x, Math.min(at.x + MARKER + 3, whole.x + whole.width - width)),
-                Math.max(whole.y, Math.min(at.y - height / 2, whole.y + whole.height - height)), width, height);
+        if (places.isEmpty()) places.add(new Rectangle(Math.max(whole.x, Math.min(at.x + MARKER + 3, whole.x + whole.width - width)),
+                Math.max(whole.y, Math.min(at.y - HEIGHT / 2, whole.y + whole.height - HEIGHT)), width, HEIGHT));
+        return places;
+    }
+
+    /** How bad this place is for a name: its distance, and much more for everything it gets mixed up with. */
+    private double trouble(Label label, Rectangle place) {
+        Point from = label.marker(), to = end(from, place);
+        Rectangle room = new Rectangle(place.x - 1, place.y - 1, place.width + 2, place.height + 2);
+        double trouble = from.distance(to);
+        for (Label other : labels) {
+            Point marker = other.marker();
+            if (room.intersects(marker.x - MARKER, marker.y - MARKER, 2 * MARKER + 1, 2 * MARKER + 1)) trouble += 400;
+            if (other == label) continue;
+            Point end = end(marker, other.name());
+            if (room.intersects(other.name())) trouble += 1000;
+            if (other.name().intersectsLine(from.x, from.y, to.x, to.y)) trouble += 300;
+            if (room.intersectsLine(marker.x, marker.y, end.x, end.y)) trouble += 300;
+            if (Line2D.linesIntersect(from.x, from.y, to.x, to.y, marker.x, marker.y, end.x, end.y)) trouble += 200;
+            if (Line2D.ptSegDist(from.x, from.y, to.x, to.y, marker.x, marker.y) <= MARKER + 1) trouble += 100;
+            if (Line2D.ptSegDist(marker.x, marker.y, end.x, end.y, from.x, from.y) <= MARKER + 1) trouble += 100;
+        }
+        return trouble;
+    }
+
+    /** Where the line from a marker meets its name. */
+    private static Point end(Point marker, Rectangle name) {
+        return new Point(Math.max(name.x, Math.min(marker.x, name.x + name.width - 1)), Math.max(name.y, Math.min(marker.y, name.y + name.height - 1)));
     }
 
     private void sign(Graphics2D pen, Rectangle box, String name) {

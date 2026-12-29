@@ -1,7 +1,6 @@
 package net.tfminecraft.tfmccore.tutorial;
 
 import java.util.*;
-import com.google.common.collect.ImmutableMultimap;
 import org.bukkit.Material;
 import org.bukkit.Sound;
 import org.bukkit.entity.Player;
@@ -15,23 +14,22 @@ import net.kyori.adventure.text.Component;
 import net.tfminecraft.tfmccore.Texts;
 
 /** A read-only picker. The lower inventory supplies a piece without ever moving it. */
-final class PracticeMenu implements InventoryHolder {
+final class PracticeMenu extends Window {
     final Training.Target target;
-    private final Inventory inventory;
     private final Map<Integer, PlayerClass> choices = new LinkedHashMap<>();
 
     PracticeMenu(Training.Target target, Player player, List<String> classes) {
+        super(player, 54, Texts.part("tutorial.training"));
         this.target = target;
-        inventory = player.getServer().createInventory(this, 54, Texts.part("tutorial.training"));
         button(0, Material.PLAYER_HEAD, Texts.part("tutorial.copy"), null);
         button(8, Material.BARRIER, Texts.part("tutorial.clear-build"), null);
         int index = 18;
         for (String id : classes) {
             PlayerClass type = MMOCore.plugin.classManager.get(id);
-            if (type != null && index < inventory.getSize()) choices.put(index++, type);
+            if (type != null && index < getInventory().getSize()) choices.put(index++, type);
         }
         draw();
-        player.openInventory(inventory);
+        player.openInventory(getInventory());
     }
 
     private static Component name(PlayerClass type) {
@@ -85,31 +83,10 @@ final class PracticeMenu implements InventoryHolder {
                 && raw.getType() != Material.CAVE_AIR && raw.getType() != Material.VOID_AIR
                 ? raw.clone() : ItemStack.of(Material.BOOK);
         button.setAmount(1);
-        button.editMeta(meta -> {
-            meta.displayName(name(type));
-            meta.lore(selected ? List.of(Texts.part("tutorial.training-selected")) : null);
-            meta.setEnchantmentGlintOverride(selected);
-            meta.setAttributeModifiers(ImmutableMultimap.of());
-            meta.addItemFlags(ItemFlag.values());
-        });
-        inventory.setItem(index, button);
+        button(index, button, name(type), selected ? List.of(Texts.part("tutorial.training-selected")) : null, selected);
     }
 
-    private void button(int index, Material icon, Component title, List<Component> lore) {
-        ItemStack button = ItemStack.of(icon);
-        button.editMeta(meta -> {
-            meta.displayName(title);
-            meta.lore(lore);
-            meta.setAttributeModifiers(ImmutableMultimap.of());
-            meta.addItemFlags(ItemFlag.values());
-        });
-        inventory.setItem(index, button);
-    }
-
-    @Override public Inventory getInventory() {
-        return inventory;
-    }
-
+    @Override
     void select(InventoryClickEvent event) {
         Player visitor = (Player) event.getWhoClicked();
         if (!target.body.isValid() || target.body.getWorld() != visitor.getWorld()
@@ -137,7 +114,7 @@ final class PracticeMenu implements InventoryHolder {
                 if (removed == null) return;
                 feedbackKey = "tutorial.training-gear-removed";
                 feedbackArgs = new Object[] {"item", gearName(removed)};
-            } else if (slot >= inventory.getSize()) {
+            } else if (slot >= getInventory().getSize()) {
                 ItemStack item = event.getCurrentItem();
                 if (item == null || item.isEmpty()) return;
                 EquipmentSlot part = item.getType().getEquipmentSlot();

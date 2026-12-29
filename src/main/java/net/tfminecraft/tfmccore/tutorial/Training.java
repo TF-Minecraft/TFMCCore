@@ -8,8 +8,6 @@ import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.*;
 import org.bukkit.event.*;
 import org.bukkit.event.entity.*;
-import org.bukkit.event.inventory.InventoryClickEvent;
-import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.player.*;
 import org.bukkit.inventory.*;
 import org.bukkit.metadata.FixedMetadataValue;
@@ -63,24 +61,8 @@ final class Training implements Listener {
     }
 
     void close() {
-        for (Player viewer : List.copyOf(plugin.getServer().getOnlinePlayers())) {
-            if (viewer.getOpenInventory().getTopInventory().getHolder() instanceof PracticeMenu) viewer.closeInventory();
-        }
         active.keySet().forEach(Entity::remove);
         active.clear();
-    }
-
-    @EventHandler
-    public void click(InventoryClickEvent event) {
-        if (event.getInventory().getHolder() instanceof PracticeMenu menu) {
-            event.setCancelled(true);
-            if (event.isLeftClick() && !event.isShiftClick()) menu.select(event);
-        }
-    }
-
-    @EventHandler
-    public void drag(InventoryDragEvent event) {
-        if (event.getInventory().getHolder() instanceof PracticeMenu) event.setCancelled(true);
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)

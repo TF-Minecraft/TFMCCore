@@ -48,6 +48,7 @@ import org.bukkit.plugin.PluginManager;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.plugin.messaging.Messenger;
 import org.bukkit.scheduler.BukkitScheduler;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledOnOs;
@@ -72,6 +73,8 @@ class TutorialServerTest {
   private final Set<String> permissions =
       new HashSet<>(Set.of(TutorialCommand.EDIT, TutorialCommand.FIX, TutorialCommand.SAVE, TutorialCommand.STATUS));
   private FakeTutorial tutorial;
+  private String visited;
+  private FakeWindows windows;
 
   @BeforeEach
   void setUp() throws IOException {
@@ -91,7 +94,17 @@ class TutorialServerTest {
     when(server.getScheduler()).thenReturn(scheduler);
     when(player.getName()).thenReturn("Builder");
     when(player.getUniqueId()).thenReturn(UUID.randomUUID());
+    when(player.getServer()).thenReturn(server);
+    PersistentDataContainer own = mock(PersistentDataContainer.class);
+    when(player.getPersistentDataContainer()).thenReturn(own);
+    when(own.get(any(), any())).thenAnswer(call -> visited);
+    doAnswer(call -> visited = call.getArgument(2)).when(own).set(any(), any(), any());
     when(player.hasPermission(anyString())).thenAnswer(call -> permissions.contains(call.<String>getArgument(0)));
+  }
+
+  @AfterEach
+  void tearDown() {
+    if (windows != null) windows.close();
   }
 
   private TutorialServer load() {
@@ -252,6 +265,7 @@ class TutorialServerTest {
     when(plugin.getLifecycleManager()).thenReturn(lifecycle);
     PluginManager manager = mock(PluginManager.class);
     when(server.getPluginManager()).thenReturn(manager);
+    when(manager.getPlugin("RPCharacters")).thenReturn(mock(Plugin.class));
     tutorial.write(CONFIG, "enabled: true\ndaily-reset: true\nwall-map: {frames: 0 0 0 1 1 0, corner: [0, 0]}\n"
         + "training: {one: [10, 20, 30, 90]}\n");
     TutorialServer on = load();
@@ -261,6 +275,9 @@ class TutorialServerTest {
     }
     verify(manager).registerEvents(on, plugin);
     verify(manager).registerEvents(any(Kits.class), eq(plugin));
+    verify(manager).registerEvents(any(Signs.class), eq(plugin));
+    verify(manager).registerEvents(any(Window.Clicks.class), eq(plugin));
+    verify(manager).registerEvents(any(Arrivals.class), eq(plugin));
     verify(manager).registerEvents(any(WallMap.class), eq(plugin));
     verify(manager).registerEvents(any(Training.class), eq(plugin));
     ArgumentCaptor<Runnable> look = ArgumentCaptor.forClass(Runnable.class);
@@ -352,6 +369,7 @@ class TutorialServerTest {
   @Test
   void eachCommandNeedsItsPermission() throws Exception {
     TutorialServer on = on();
+    windows = new FakeWindows(server, player); // every /tutorial opens one
     assertEquals("Usage: /tutorial status, fix, edit, save, undo or reset.", says(on, "tutorial").getLast());
     for (String only : List.of(TutorialCommand.EDIT, TutorialCommand.FIX, TutorialCommand.SAVE, TutorialCommand.STATUS)) {
       permissions.clear();
@@ -367,12 +385,12 @@ class TutorialServerTest {
       }
     }
     permissions.clear();
-    assertEquals(List.of("What do you want to learn?", "[Hand back what was lent to you]  [Empty my bags]"), says(on, "tutorial"));
+    assertEquals(List.of(), says(on, "tutorial"));
     ConsoleCommandSender console = mock(ConsoleCommandSender.class);
     when(console.hasPermission(anyString())).thenReturn(true);
     assertThrows(CommandSyntaxException.class, () -> run(on, console, "tutorial edit"));
     assertThrows(CommandSyntaxException.class, () -> run(on, console, "tutorial fix here"));
-    for (String own : List.of("go forge", "return", "empty")) assertThrows(CommandSyntaxException.class, () -> run(on, console, "tutorial " + own));
+    for (String own : List.of("go forge", "return", "empty", "forge")) assertThrows(CommandSyntaxException.class, () -> run(on, console, "tutorial " + own));
   }
 
   // ---- visitors ----
@@ -381,8 +399,9 @@ class TutorialServerTest {
   void aVisitorGoesToAStationAndLeavesWithEmptyBags() throws Exception {
     TutorialServer on = withStation(new ArrayList<>());
     permissions.clear();
-    assertEquals(List.of("What do you want to learn?", "■  Harbour: Forge, Farm", "■  : Pier",
-        "[Hand back what was lent to you]  [Empty my bags]"), says(on, "tutorial"));
+    ConsoleCommandSender console = mock(ConsoleCommandSender.class);
+    run(on, console, "tutorial");
+    assertEquals(List.of("What do you want to learn?", "■ Craft: Forge, Farm"), said.only(console));
     when(player.teleportAsync(any(Location.class))).thenReturn(CompletableFuture.completedFuture(true), CompletableFuture.completedFuture(false));
     assertEquals(List.of("This is Forge.", "Read more with /guide smithing."), says(on, "tutorial go forge"));
     ArgumentCaptor<Location> place = ArgumentCaptor.forClass(Location.class);
@@ -422,6 +441,38 @@ class TutorialServerTest {
     verify(grid).clear();
   }
 
+  @Test
+  void aVisitorTypesWhatTheyLookFor() throws Exception {
+    TutorialServer on = withStation(new ArrayList<>());
+    permissions.clear();
+    when(player.teleportAsync(any(Location.class))).thenReturn(CompletableFuture.completedFuture(true));
+    assertEquals(List.of("This is Farm."), says(on, "tutorial where is my wheat"));
+    assertEquals(List.of("Which one do you mean? Forge, Farm"), says(on, "tutorial helmet"));
+    assertThrows(CommandSyntaxException.class, () -> run(on, player, "tutorial status"));
+    CommandDispatcher<CommandSourceStack> dispatcher = new CommandDispatcher<>();
+    dispatcher.getRoot().addChild(new TutorialCommand(on).build());
+    CommandSourceStack source = mock(CommandSourceStack.class);
+    when(source.getSender()).thenReturn(player);
+    assertEquals(List.of("wheat"), dispatcher.getCompletionSuggestions(dispatcher.parse("tutorial wh", source)).get().getList().stream()
+        .map(Suggestion::getText).toList());
+  }
+
+  @Test
+  void whoeverJoinsIsWelcomedOnceTheyHaveACharacter() throws Exception {
+    TutorialServer on = withStation(new ArrayList<>());
+    ArgumentCaptor<Runnable> welcome = ArgumentCaptor.forClass(Runnable.class);
+    on.arrived(player); // a character changed later
+    verify(scheduler, never()).runTaskLater(any(), any(Runnable.class), anyLong());
+    on.onJoin(new PlayerJoinEvent(player, net.kyori.adventure.text.Component.empty())); // no RPCharacters here: at once
+    on.arrived(player);
+    verify(scheduler).runTaskLater(eq(plugin), welcome.capture(), anyLong());
+    welcome.getValue().run();
+    said.nothing();
+    when(player.isOnline()).thenReturn(true);
+    welcome.getValue().run();
+    assertEquals(List.of("Welcome, Builder! Here you learn the game by trying it.", "[New here? Start]  [I'm looking for something]"), said.only(player));
+  }
+
   // ---- stations ----
 
   /** A server with one station over two chunks. Work for the server thread waits in {@code later}. */
@@ -439,9 +490,9 @@ class TutorialServerTest {
       return null;
     });
     when(player.getLocation()).thenReturn(new Location(city.world, 11, 1, 11), new Location(city.world, 90, 1, 90));
-    tutorial.write(CONFIG, "enabled: true\ndaily-reset: true\nlobby: hub\nstations:\n  forge:\n    name: Forge\n"
-        + "    area: Harbour\n    guide: smithing\n    place: [11, 1, 11, 90, 5]\n    borders: 10 0 10 20 5 12\n"
-        + "  farm: {name: Farm, area: Harbour, place: [90, 1, 11, 0, 0], borders: 200 0 200 201 5 201}\n"
+    tutorial.write(CONFIG, "enabled: true\ndaily-reset: true\nlobby: hub\ntopics: {craft: {name: Craft, icon: ANVIL}}\nstations:\n  forge:\n    name: Forge\n"
+        + "    topic: craft\n    search: [helmet]\n    guide: smithing\n    place: [11, 1, 11, 90, 5]\n    borders: 10 0 10 20 5 12\n"
+        + "  farm: {name: Farm, topic: craft, search: [helmet, wheat], place: [90, 1, 11, 0, 0], borders: 200 0 200 201 5 201}\n"
         + "  pier: {name: Pier, place: [90, 1, 11, 0, 0], borders: 200 0 200 201 5 201}\n"
         + "wall-map: {frames: 0 0 0 1 1 0, corner: [0, 0]}\n");
     return load();

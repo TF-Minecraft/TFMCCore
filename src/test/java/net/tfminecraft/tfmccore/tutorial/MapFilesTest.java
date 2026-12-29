@@ -21,6 +21,7 @@ import java.util.logging.Handler;
 import java.util.logging.LogRecord;
 import java.util.logging.Logger;
 import java.util.zip.GZIPOutputStream;
+import org.bukkit.Material;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -277,7 +278,12 @@ class MapFilesTest {
         stations:
           forging:
             name: Forging
-            area: Harbour
+            topic: craft
+            icon: anvil
+            learn: Learn to forge
+            do: Make a helmet
+            search: [armour]
+            end: [1, 2.5, 3]
             place: [1.5, 2, 3.5, 90, 0]
             borders: 0 0 0 9 9 9
             leave: [1 1 1 2 2 2]
@@ -288,6 +294,7 @@ class MapFilesTest {
             guide: smithing
           noplace: {borders: 0 0 0 1 1 1}
           noborders: {place: [1, 2, 3, 4, 5]}
+          noend: {place: [1, 2, 3, 4, 5], borders: 0 0 0 1 1 1, end: [1]}
           plain: {place: [1, 2, 3, 4, 5], borders: 0 0 0 1 1 1}
         """);
     List<String> log = new ArrayList<>();
@@ -301,13 +308,14 @@ class MapFilesTest {
     List<Station> stations = Station.all(config, logger);
     assertEquals(List.of("forging", "plain"), stations.stream().map(Station::id).toList());
     Station forging = stations.getFirst();
-    assertEquals(new Station("forging", "Forging", "Harbour", List.of(1.5f, 2f, 3.5f, 90f, 0f), new Box(0, 0, 0, 9, 9, 9),
+    assertEquals(new Station("forging", "Forging", new Lesson("craft", Material.ANVIL, "Learn to forge", "Make a helmet", List.of("armour"),
+        List.of(1.0, 2.5, 3.0)), List.of(1.5f, 2f, 3.5f, 90f, 0f), new Box(0, 0, 0, 9, 9, 9),
         List.of(new Box(1, 1, 1, 2, 2, 2)), Map.of("AdvancedCrafting", "2.11.0"),
         Set.of(new StationRepair.Spot(3, 1, 4)), List.of("give %player% iron_ingot 8"), "Buy Iron Smith", "smithing"), forging);
     assertTrue(forging.leaves(2, 2, 2));
     assertFalse(forging.leaves(3, 2, 2));
     assertEquals("plain", stations.getLast().name());
-    assertEquals(2, log.size());
+    assertEquals(3, log.size());
     assertTrue(log.getFirst().startsWith("tutorial.yml: station noplace is left out: place needs"), log.toString());
     assertEquals(List.of(), Station.all(new YamlConfiguration(), logger));
   }
