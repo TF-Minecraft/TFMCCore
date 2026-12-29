@@ -123,6 +123,16 @@ class PlacedLogTrackerTest {
     }
 
     @Test
+    void spreadingGrowthReplacesAnOldMark() throws Exception {
+        place(log);
+        BlockState growth = mock(BlockState.class);
+        when(growth.getBlock()).thenReturn(log);
+        when(growth.getType()).thenReturn(Material.BIRCH_LOG);
+        tracker.onSpread(new org.bukkit.event.block.BlockSpreadEvent(log, log, growth));
+        assertFalse(PlacedLogTracker.isPlaced(log));
+    }
+
+    @Test
     void naturalGrowthClearsOldPlacementOnlyWhenSuccessful() throws Exception {
         place(log);
         StructureGrowEvent event = mock(StructureGrowEvent.class);
