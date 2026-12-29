@@ -55,10 +55,11 @@ class KitsTest {
   private final Map<ItemStack, String> tags = new HashMap<>();
   private final Station forge = station("forge", new Box(0, 0, 0, 9, 9, 9), "give %player% iron 8", "points %player% 1", "mi give HAMMER %player%");
   private final Station farm = station("farm", new Box(20, 0, 0, 29, 9, 9), "give %player% wheat 4");
+  private final Visits visits = mock(Visits.class);
   private Kits kits;
 
   private static Station station(String id, Box borders, String... kit) {
-    return new Station(id, id, "", List.of(), borders, List.of(), Map.of(),
+    return new Station(id, id, Lesson.NONE, List.of(), borders, List.of(), Map.of(),
         Set.of(new StationRepair.Spot(borders.x0(), 1, 1)), List.of(kit), id.equals("forge") ? "<accent>Buy Iron Smith" : "", "");
   }
 
@@ -99,7 +100,7 @@ class KitsTest {
     gives.put("points Visitor 1", List.of());
     gives.put("mi give HAMMER Visitor", List.of(item(Material.PAPER, 1, null)));
     gives.put("give Visitor wheat 4", List.of(item(Material.WHEAT, 4, null)));
-    kits = new Kits(plugin, List.of(forge, farm));
+    kits = new Kits(plugin, List.of(forge, farm), visits);
   }
 
   private boolean add(ItemStack item) {
@@ -175,7 +176,7 @@ class KitsTest {
 
   /** Lets the pause between two clicks pass. */
   private void later() {
-    kits = new Kits(plugin, List.of(forge, farm));
+    kits = new Kits(plugin, List.of(forge, farm), visits);
   }
 
   @Test

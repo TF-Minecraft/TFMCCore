@@ -31,11 +31,11 @@ class WallMapTest {
   private final World world = mock(World.class);
   private final Player player = mock(Player.class);
   private final List<String> went = new ArrayList<>();
-  private final WallMap wall = wall(station("forge", "Forge", "Castle", 200, 200), station("guns", "Guns", "Castle", 206, 200),
-      station("farm", "Farm", "Fields", 60, 220), station("dig", "Dig", "Fields", 254, 254));
+  private final WallMap wall = wall(station("forge", "Forge", 200, 200), station("guns", "Guns", 206, 200),
+      station("farm", "Farm", 60, 220), station("dig", "Dig", 254, 254));
 
-  private static Station station(String id, String name, String area, float x, float z) {
-    return new Station(id, name, area, List.of(x, 1f, z, 0f, 0f), new Box(0, 0, 0, 1, 1, 1), List.of(), Map.of(), Set.of(), List.of(), "", "");
+  private static Station station(String id, String name, float x, float z) {
+    return new Station(id, name, Lesson.NONE, List.of(x, 1f, z, 0f, 0f), new Box(0, 0, 0, 1, 1, 1), List.of(), Map.of(), Set.of(), List.of(), "", "");
   }
 
   private WallMap wall(Station... stations) {
@@ -66,7 +66,7 @@ class WallMapTest {
     YamlConfiguration config = new YamlConfiguration();
     config.set("frames", "140 -36 76 141 -35 76");
     config.set("corner", List.of(-64, -64));
-    WallMap shifted = new WallMap(config, List.of(station("spawn", "Spawn", "Harbour road", 142, 79)),
+    WallMap shifted = new WallMap(config, List.of(station("spawn", "Spawn", 142, 79)),
         (who, station) -> went.add(station.id()));
     assertEquals(GOLD, new Color(shifted.image().getRGB(142 + 64, 79 + 64), true));
     assertEquals("spawn", shifted.at(142 + 64, 79 + 64).id());
@@ -76,17 +76,35 @@ class WallMapTest {
   @Test
   void oversizedNamesAreClippedAndTheVisibleNameWins() {
     String longName = "Wide".repeat(50);
-    WallMap crowded = wall(station("first", longName, longName, 100, 100), station("last", longName, longName, 100, 100));
+    WallMap crowded = wall(station("first", longName, 100, 100), station("last", longName, 100, 100));
     assertEquals("last", crowded.at(50, 100).id());
   }
 
   @Test
   void aNameWithoutAnyFreePlaceIsStillShown() {
     Station[] crowd = new Station[120];
-    for (int i = 0; i < crowd.length; i++) crowd[i] = station("s" + i, "Station " + i, "Town", 100, 100);
-    assertNotNull(wall(crowd).at(112, 100));
-    for (int i = 0; i < crowd.length; i++) crowd[i] = station("s" + i, "Station " + i, "Town", 254, 254); // in the corner
-    assertNotNull(wall(crowd).at(250, 248));
+    for (int i = 0; i < crowd.length; i++) crowd[i] = station("s" + i, "Station " + i, 100, 100);
+    assertTrue(named(wall(crowd), 100));
+    for (int i = 0; i < crowd.length; i++) crowd[i] = station("s" + i, "Station " + i, 254, 254); // in the corner
+    assertTrue(named(wall(crowd), 254));
+  }
+
+  /** Whether a name can be clicked, further away than the marker itself answers. */
+  private static boolean named(WallMap wall, int at) {
+    for (int x = 0; x < 256; x++) for (int y = 0; y < 256; y++) if (Math.hypot(x - at, y - at) > 12 && wall.at(x, y) != null) return true;
+    return false;
+  }
+
+  @Test
+  void neighboursGetNamesThatAreNotMixedUp() {
+    // four in a row like the stalls of the market: each name leads back to its own station
+    WallMap row = wall(station("a", "Roleplay tools", 100, 120), station("b", "Market block", 107, 122),
+        station("c", "Looks and decor", 118, 122), station("d", "Gem infusion", 84, 121));
+    for (int x = 0; x < 256; x++) for (int y = 0; y < 256; y++) {
+      if (row.image().getRGB(x, y) != Color.WHITE.getRGB()) continue;
+      assertNotNull(row.at(x, y), "white at " + x + " " + y); // white is a letter or the edge of a marker
+    }
+    for (int[] marker : new int[][] {{100, 120}, {107, 122}, {118, 122}, {84, 121}}) assertEquals(GOLD.getRGB(), row.image().getRGB(marker[0], marker[1]));
   }
 
   private ItemFrame frame(int x, int y, MapView view) {

@@ -44,11 +44,13 @@ final class Kits implements Listener {
 
     private final Plugin plugin;
     private final List<Station> stations;
+    private final Visits visits;
     private final Map<Player, Long> last = new HashMap<>();
 
-    Kits(Plugin plugin, List<Station> stations) {
+    Kits(Plugin plugin, List<Station> stations, Visits visits) {
         this.plugin = plugin;
         this.stations = stations;
+        this.visits = visits;
     }
 
     // Before the plugins that open or light things
@@ -70,6 +72,7 @@ final class Kits implements Listener {
         long now = System.currentTimeMillis();
         if (now - last.getOrDefault(player, 0L) < PAUSE_MILLIS) return;
         last.put(player, now);
+        visits.add(player, station);
         takeBack(player, lent -> !lent.startsWith(station.id() + "/"));
         record Grant(String line, Material material) {}
         Map<Grant, Integer> has = new HashMap<>();

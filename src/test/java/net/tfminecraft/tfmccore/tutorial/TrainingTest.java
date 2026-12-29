@@ -41,6 +41,7 @@ class TrainingTest {
     final BukkitScheduler scheduler = mock(BukkitScheduler.class);
     final List<Runnable> tasks = new ArrayList<>();
     final YamlConfiguration config = new YamlConfiguration();
+    final Window.Clicks clicks = new Window.Clicks();
     final Training training;
     final Training.Target target;
 
@@ -267,13 +268,13 @@ class TrainingTest {
             when(player.getOpenInventory()).thenReturn(view);
             doReturn(List.of(player)).when(server).getOnlinePlayers();
             assertSame(inventory, inventory.getHolder().getInventory());
-            training.drag(drag);
+            clicks.drag(drag);
             verify(drag).setCancelled(true);
-            training.click(click);
+            clicks.click(click);
             verify(click).setCancelled(true);
             when(click.isLeftClick()).thenReturn(true);
             when(click.getRawSlot()).thenReturn(18, 54, 10, 8, 0, 3);
-            training.click(click);
+            clicks.click(click);
             assertSame(warrior, target.build.profession);
             var helmet = mock(ItemStack.class);
             var duplicate = mock(ItemStack.class);
@@ -286,25 +287,25 @@ class TrainingTest {
             var nbt = mock(NBTItem.class);
             when(nbt.hasType()).thenReturn(true);
             tags.when(() -> NBTItem.get(duplicate)).thenReturn(nbt);
-            training.click(click);
+            clicks.click(click);
             assertSame(duplicate, target.build.gear.get(EquipmentSlot.HEAD));
-            training.click(click);
+            clicks.click(click);
             assertTrue(target.build.gear.isEmpty());
-            training.click(click);
+            clicks.click(click);
             assertNull(target.build.profession);
-            training.click(click);
+            clicks.click(click);
             assertSame(warrior, target.build.profession);
-            training.click(click);
+            clicks.click(click);
             verify(click, never()).setCurrentItem(any());
             verify(inventory, never()).setItem(anyInt(), same(duplicate));
             target.scores.put(id, new Training.Score());
             when(click.getRawSlot()).thenReturn(0, 54);
-            training.click(click);
+            clicks.click(click);
             assertTrue(target.scores.containsKey(id));
             when(material.getEquipmentSlot()).thenReturn(EquipmentSlot.BODY);
-            training.click(click);
+            clicks.click(click);
             assertTrue(target.build.gear.isEmpty());
-            training.close();
+            Window.closeAll(server);
             verify(player).closeInventory();
         } finally {
             MMOCore.plugin = old;
@@ -406,7 +407,7 @@ class TrainingTest {
             when(click.getWhoClicked()).thenReturn(player);
             when(click.isLeftClick()).thenReturn(true);
             when(click.getRawSlot()).thenReturn(18);
-            multi.click(click);
+            clicks.click(click);
 
             verify(iconMeta).setEnchantmentGlintOverride(Boolean.TRUE);
             verify(iconMeta).lore(argThat(list -> list != null && list.size() == 1));
@@ -444,9 +445,9 @@ class TrainingTest {
                 tags.when(() -> NBTItem.get(any(ItemStack.class))).thenReturn(nbt);
                 when(click.getRawSlot()).thenReturn(54);
                 when(click.getCurrentItem()).thenReturn(helm);
-                multi.click(click);
+                clicks.click(click);
                 when(click.getCurrentItem()).thenReturn(chest);
-                multi.click(click);
+                clicks.click(click);
             }
             verify(metas.get(slots.get(4))).lore(argThat(list -> list != null && list.size() == 3));
         } finally {

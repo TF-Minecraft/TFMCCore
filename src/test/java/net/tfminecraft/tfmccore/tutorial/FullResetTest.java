@@ -39,7 +39,7 @@ class FullResetTest {
     when(scheduler.runTaskTimer(eq(plugin), any(Runnable.class), eq(0L), eq(20L))).thenReturn(task);
     doReturn(List.of(player)).when(server).getOnlinePlayers();
     when(player.getName()).thenReturn("Builder");
-    reset = new FullReset(plugin, "hub");
+    reset = new FullReset(plugin, new Lobby(plugin, "hub"));
   }
 
   private Runnable started() {
