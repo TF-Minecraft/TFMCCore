@@ -41,10 +41,25 @@ training:          # optional, requires MythicLib, MMOItems and MMOCore
   classes: [WARRIOR, GUARDIAN, ARCHER]  # class IDs available in the picker
   lookout: [179.5, -36, 80.5, 0]      # x, y, z and yaw in TFMC_S2
   arena: [232.5, 11, 461.5, 0]
+topics:            # the menu's sorting, at most nine. The first one is the route for new players, in its order below
+  start: {name: Start here, icon: COMPASS}
+  craft: {name: Craft gear, icon: ANVIL}
+try:               # shortcuts on the menu's first page, at most nine
+  arena: {name: Training arena, icon: TARGET, about: "Dummies to hit", go: pvp, place: [234.5, 11, 465.5, 180, 5]}
+  gear:            # with "page" it opens a page of its own; "run" is what the player would type, "undo" its right-click
+    name: Practice gear
+    icon: IRON_CHESTPLATE
+    page:
+      iron: {name: Iron, icon: IRON_SWORD, run: tfmc kit iron, undo: tfmc kit iron remove}
 stations:
   forging:
     name: Forging
-    area: Harbour
+    topic: craft
+    icon: ANVIL
+    learn: "to forge a weapon"            # follows "Learn"
+    do: "Forge an iron sword"             # what the visitor ends with
+    search: [smith, sword, anvil]         # words /tutorial <words> finds it by, its name counts too
+    end: [141.5, 24.3, 399.5]             # where the clickable Next and All tutorials lines float
     place: [140.5, 24, 405.5, 0, 0]  # where visitors arrive: x, y, z, yaw, pitch
     borders: 134 21 400 147 28 416   # lower corner, then upper corner
     leave: ["135 21 401 136 22 402"] # parts that only the restart puts back
@@ -76,7 +91,8 @@ On a server with `TFMC_Map` it never stops anything.
 
 | Command | Permission | What it does |
 | --- | --- | --- |
-| `/tutorial` | everyone | The stations by area, a click goes there; hand the kit back; empty the inventory after a confirm |
+| `/tutorial` | everyone | A menu of topics, shortcuts to try things out, and Start here; a tick marks what you visited. The console gets a list |
+| `/tutorial <words>` | everyone | Goes to the station that fits the words, or lets you pick when several do. The staff words below win |
 | `/tutorial go <station>`, `return`, `empty` | everyone | What the menu's clicks run |
 | `/tutorial status` | `tfmccore.tutorial.status` | Last reset, clean copy in use, what is planned, who is building, damaged stations and who changed them, stations to check after a plugin update |
 | `/tutorial fix <station>`, `here`, `all` | `tfmccore.tutorial.fix` | Puts stations back from the clean copy now |

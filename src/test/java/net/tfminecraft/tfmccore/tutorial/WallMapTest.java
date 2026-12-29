@@ -84,9 +84,27 @@ class WallMapTest {
   void aNameWithoutAnyFreePlaceIsStillShown() {
     Station[] crowd = new Station[120];
     for (int i = 0; i < crowd.length; i++) crowd[i] = station("s" + i, "Station " + i, 100, 100);
-    assertNotNull(wall(crowd).at(112, 100));
+    assertTrue(named(wall(crowd), 100));
     for (int i = 0; i < crowd.length; i++) crowd[i] = station("s" + i, "Station " + i, 254, 254); // in the corner
-    assertNotNull(wall(crowd).at(250, 248));
+    assertTrue(named(wall(crowd), 254));
+  }
+
+  /** Whether a name can be clicked, further away than the marker itself answers. */
+  private static boolean named(WallMap wall, int at) {
+    for (int x = 0; x < 256; x++) for (int y = 0; y < 256; y++) if (Math.hypot(x - at, y - at) > 12 && wall.at(x, y) != null) return true;
+    return false;
+  }
+
+  @Test
+  void neighboursGetNamesThatAreNotMixedUp() {
+    // four in a row like the stalls of the market: each name leads back to its own station
+    WallMap row = wall(station("a", "Roleplay tools", 100, 120), station("b", "Market block", 107, 122),
+        station("c", "Looks and decor", 118, 122), station("d", "Gem infusion", 84, 121));
+    for (int x = 0; x < 256; x++) for (int y = 0; y < 256; y++) {
+      if (row.image().getRGB(x, y) != Color.WHITE.getRGB()) continue;
+      assertNotNull(row.at(x, y), "white at " + x + " " + y); // white is a letter or the edge of a marker
+    }
+    for (int[] marker : new int[][] {{100, 120}, {107, 122}, {118, 122}, {84, 121}}) assertEquals(GOLD.getRGB(), row.image().getRGB(marker[0], marker[1]));
   }
 
   private ItemFrame frame(int x, int y, MapView view) {

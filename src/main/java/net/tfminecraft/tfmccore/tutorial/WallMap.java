@@ -8,7 +8,11 @@ import java.awt.Rectangle;
 import java.awt.geom.Line2D;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Random;
 import java.util.function.BiConsumer;
 
 import org.bukkit.Location;
@@ -40,6 +44,7 @@ final class WallMap implements Listener {
     private static final int MARKER = 3;
     private static final int HEIGHT = 12;
     private static final int ROUNDS = 30;
+    private static final int ORDERS = 12;
     private static final int REACH = 9;
     private static final Color BOX = new Color(24, 24, 32);
     /** Uniform TFMC gold for all markers, connector lines and label borders. */
@@ -119,19 +124,38 @@ final class WallMap implements Listener {
 
     /**
      * Gives every name a place of its own: near its marker, with a line that crosses no other line, name or marker. Each
-     * name in turn takes the best place the others leave it, until nobody moves any more.
+     * name in turn takes the best place the others leave it, until nobody moves any more. Who goes first matters in the
+     * crowded parts, so a few orders are tried, the same ones at every start, and the best result stays.
      */
     private void arrange() {
-        List<List<Rectangle>> places = labels.stream().map(label -> places(label.marker(), width(label.station().name()) + 5)).toList();
-        for (int i = 0; i < labels.size(); i++) labels.get(i).name().setBounds(places.get(i).getFirst());
+        Map<Label, List<Rectangle>> places = new IdentityHashMap<>();
+        for (Label label : labels) places.put(label, places(label.marker(), width(label.station().name()) + 5));
+        List<Label> order = new ArrayList<>(labels);
+        List<Rectangle> best = List.of();
+        double least = Double.MAX_VALUE;
+        Random random = new Random(1);
+        for (int i = 0; i < ORDERS; i++) {
+            settle(order, places);
+            double trouble = labels.stream().mapToDouble(label -> trouble(label, label.name())).sum();
+            if (trouble < least) {
+                least = trouble;
+                best = labels.stream().map(label -> label.name().getBounds()).toList();
+            }
+            Collections.shuffle(order, random);
+        }
+        for (int i = 0; i < labels.size(); i++) labels.get(i).name().setBounds(best.get(i));
+    }
+
+    private void settle(List<Label> order, Map<Label, List<Rectangle>> places) {
+        for (Label label : order) label.name().setBounds(places.get(label).getFirst());
         boolean moved = true;
         for (int round = 0; moved && round < ROUNDS; round++) {
             moved = false;
-            for (int i = 0; i < labels.size(); i++) {
-                Label label = labels.get(i);
+            for (Label label : order) {
                 Rectangle best = label.name().getBounds();
                 double least = trouble(label, best);
-                for (Rectangle place : places.get(i)) {
+                for (Rectangle place : places.get(label)) {
+                    if (label.marker().distance(end(label.marker(), place)) >= least) continue; // the distance alone is worse
                     double trouble = trouble(label, place);
                     if (trouble < least) {
                         least = trouble;
@@ -166,7 +190,7 @@ final class WallMap implements Listener {
     private double trouble(Label label, Rectangle place) {
         Point from = label.marker(), to = end(from, place);
         Rectangle room = new Rectangle(place.x - 1, place.y - 1, place.width + 2, place.height + 2);
-        double trouble = from.distance(to);
+        double trouble = from.distance(to) + from.distanceSq(to) / 10;
         for (Label other : labels) {
             Point marker = other.marker();
             if (room.intersects(marker.x - MARKER, marker.y - MARKER, 2 * MARKER + 1, 2 * MARKER + 1)) trouble += 400;
@@ -176,8 +200,8 @@ final class WallMap implements Listener {
             if (other.name().intersectsLine(from.x, from.y, to.x, to.y)) trouble += 300;
             if (room.intersectsLine(marker.x, marker.y, end.x, end.y)) trouble += 300;
             if (Line2D.linesIntersect(from.x, from.y, to.x, to.y, marker.x, marker.y, end.x, end.y)) trouble += 200;
-            if (Line2D.ptSegDist(from.x, from.y, to.x, to.y, marker.x, marker.y) <= MARKER + 1) trouble += 100;
-            if (Line2D.ptSegDist(marker.x, marker.y, end.x, end.y, from.x, from.y) <= MARKER + 1) trouble += 100;
+            if (Line2D.ptSegDist(from.x, from.y, to.x, to.y, marker.x, marker.y) <= MARKER + 2) trouble += 200;
+            if (Line2D.ptSegDist(marker.x, marker.y, end.x, end.y, from.x, from.y) <= MARKER + 2) trouble += 200;
         }
         return trouble;
     }
@@ -196,7 +220,7 @@ final class WallMap implements Listener {
     }
 
     private static int width(String text) {
-        return MinecraftFont.Font.getWidth(text) + text.length() - 1;
+        return MinecraftFont.Font.getWidth(text); // with the gaps between the letters
     }
 
     /** The game's own letters: a server has no fonts installed. */
