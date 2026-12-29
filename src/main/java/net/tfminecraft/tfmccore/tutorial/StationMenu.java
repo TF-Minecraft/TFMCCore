@@ -90,7 +90,6 @@ final class StationMenu extends Window {
                 city.use(who, shortcut);
                 city.open(who);
             });
-            if (!shortcut.undo().isEmpty()) undo.put(slot, who -> city.type(who, shortcut.undo()));
         }
         add(3 * ROW - ROW / 2 - 1, Material.ARROW, Texts.item("tutorial.window-back"), null, city::open);
     }
@@ -98,7 +97,10 @@ final class StationMenu extends Window {
     private void offer(int slot, Shortcut shortcut, Component name, Consumer<Player> action) {
         List<Component> lore = new ArrayList<>(Texts.lore("tutorial.window-about", "about", shortcut.about()));
         lore.add(Texts.item(!shortcut.page().isEmpty() ? "tutorial.window-open" : shortcut.go().isEmpty() ? "tutorial.window-use" : "tutorial.menu-go"));
-        if (!shortcut.undo().isEmpty()) lore.add(Texts.item("tutorial.window-undo"));
+        if (!shortcut.undo().isEmpty()) {
+            lore.add(Texts.item("tutorial.window-undo"));
+            undo.put(slot, who -> city.type(who, shortcut.undo()));
+        }
         add(slot, shortcut.icon(), name, lore, action);
     }
 

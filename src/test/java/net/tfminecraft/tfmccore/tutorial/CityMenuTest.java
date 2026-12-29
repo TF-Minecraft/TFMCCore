@@ -185,6 +185,15 @@ class CityMenuTest {
     assertEquals(List.of("There is no tutorial about <red>cheese. [See all tutorials]"), said.only(player));
   }
 
+  @Test
+  void aShortcutOnTheFirstPageIsHandedBackWithARightClickToo() throws Exception {
+    YamlConfiguration one = new YamlConfiguration();
+    one.loadFromString("iron: {name: Iron, about: All iron, run: tfmc kit iron, undo: tfmc kit iron remove}");
+    new CityMenu(plugin, course, Shortcut.all(one), kits, visits, lobby).open(player);
+    click(36, false);
+    verify(player).chat("/tfmc kit iron remove");
+  }
+
   // ---- visits ----
 
   @Test
@@ -379,11 +388,14 @@ class CityMenuTest {
     assertTrue(rightClick(signs, box("105.0 " + (1 + (double) 0.3f)), EquipmentSlot.HAND));
     assertEquals(List.of("This is Quick chat."), said.only(player));
     assertEquals("character,quick_chat", visited);
+    visited = null;
     rightClick(signs, box("205.0 1.0"), EquipmentSlot.HAND);
+    assertEquals("quick_chat", visited); // the Lobby keeps it too
     verify(lobby).send(player);
     assertFalse(windows.isOpen());
     rightClick(signs, box("405.0 1.0"), EquipmentSlot.HAND);
     assertTrue(windows.isOpen());
+    assertNotEquals("quick_chat", visited);
     player.closeInventory();
     rightClick(signs, box("205.0 " + (1 + (double) 0.3f)), EquipmentSlot.HAND);
     assertTrue(windows.isOpen());

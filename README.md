@@ -45,8 +45,8 @@ topics:            # the menu's sorting, at most nine. The first one is the rout
   start: {name: Start here, icon: COMPASS}
   craft: {name: Craft gear, icon: ANVIL}
 try:               # shortcuts on the menu's first page, at most nine
-  arena: {name: Training arena, icon: TARGET, about: "Dummies to hit", go: pvp, place: [234.5, 11, 465.5, 180, 5]}
-  gear:            # with "page" it opens a page of its own; "run" is what the player would type, "undo" its right-click
+  arena: {name: Training arena, icon: TARGET, about: "Dummies to hit", go: forging, place: [139.5, 24, 409.5, 0, 0]}
+  gear:            # with "page" it opens a page of its own, also at most nine; "run" is what the player would type, "undo" its right-click
     name: Practice gear
     icon: IRON_CHESTPLATE
     page:

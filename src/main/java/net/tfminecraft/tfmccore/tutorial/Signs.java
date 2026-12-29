@@ -59,18 +59,15 @@ final class Signs implements Listener {
         Station next = city.course().next(station);
         if (city.course().endsRoute(station)) {
             Location above = at.clone().add(0, LOW, 0);
-            return List.of(text(world, above, Texts.part("tutorial.sign-enough")), box(world, above, HIGH, city::open),
-                    text(world, at, Texts.part("tutorial.sign-lobby")), box(world, at, LOW, city::leave));
+            return List.of(text(world, above, Texts.part("tutorial.sign-enough")), box(world, station, above, HIGH, city::open),
+                    text(world, at, Texts.part("tutorial.sign-lobby")), box(world, station, at, LOW, city::leave));
         }
         if (next == null) {
-            return List.of(text(world, at, Texts.part("tutorial.sign-topics")), box(world, at, HIGH, city::open));
+            return List.of(text(world, at, Texts.part("tutorial.sign-topics")), box(world, station, at, HIGH, city::open));
         }
         Location above = at.clone().add(0, LOW, 0);
         return List.of(text(world, above, Texts.part("tutorial.sign-next", "station", next.name())),
-                box(world, above, HIGH, player -> {
-                    city.visits().add(player, station); // whoever came here on foot was here too
-                    city.go(player, next);
-                }), text(world, at, Texts.part("tutorial.sign-all")), box(world, at, LOW, city::open));
+                box(world, station, above, HIGH, player -> city.go(player, next)), text(world, at, Texts.part("tutorial.sign-all")), box(world, station, at, LOW, city::open));
     }
 
     private static Entity text(World world, Location at, Component text) {
@@ -82,14 +79,18 @@ final class Signs implements Listener {
         });
     }
 
-    private Entity box(World world, Location at, float height, Consumer<Player> click) {
+    /** Whoever came here on foot was here too, so every click counts the station as visited. */
+    private Entity box(World world, Station station, Location at, float height, Consumer<Player> click) {
         Entity box = world.spawn(at, Interaction.class, area -> {
             area.setPersistent(false);
             area.setInteractionWidth(WIDTH);
             area.setInteractionHeight(height);
             area.setResponsive(true);
         });
-        clicks.put(box, click);
+        clicks.put(box, player -> {
+            city.visits().add(player, station);
+            click.accept(player);
+        });
         return box;
     }
 
