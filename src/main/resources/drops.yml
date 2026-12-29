@@ -676,16 +676,14 @@ drops:
         required_permissions:
             - professions.vegetables
         drops:
-            - ia.playbox_custom_crops:onion_seeds(0.0001)
-            - ia.playbox_custom_crops:corn_seeds(0.0001)
-            - ia.playbox_custom_crops:lettuce_seeds(0.0001)
-            - ia.playbox_custom_crops:rhubarb_seeds(0.0001)
-            - ia.playbox_custom_crops:cucumber_seeds(0.0001)
-            - ia.playbox_custom_crops:olive_seeds(0.0001)
-            - ia.playbox_custom_crops:garlic_seeds(0.0001)
-            - ia.playbox_custom_crops:rice_seeds(0.0001)
-            - ia.playbox_custom_crops:yeast_seeds(0.0001)
-            - ia.playbox_custom_crops:mustard_seeds(0.0001)
+            - ia.playbox_custom_crops:onion_seeds(0.0001625)
+            - ia.playbox_custom_crops:corn_seeds(0.0001625)
+            - ia.playbox_custom_crops:lettuce_seeds(0.0001625)
+            - ia.playbox_custom_crops:rhubarb_seeds(0.0001625)
+            - ia.playbox_custom_crops:cucumber_seeds(0.0001625)
+            - ia.playbox_custom_crops:olive_seeds(0.0001625)
+            - ia.playbox_custom_crops:garlic_seeds(0.0001625)
+            - ia.playbox_custom_crops:yeast_seeds(0.0001625)
     fruit_drops:
         materials:
             - wheat
@@ -703,7 +701,6 @@ drops:
             - ia.playbox_custom_crops:strawberry_seeds(0.0001)
             - ia.playbox_custom_crops:orange_seeds(0.0001)
             - ia.playbox_custom_crops:plum_seeds(0.0001)
-            - ia.playbox_custom_crops:cactusfruit_seeds(0.0001)
             - ia.playbox_custom_crops:lemon_seeds(0.0001)
             - ia.playbox_custom_crops:lime_seeds(0.0001)
             - ia.playbox_custom_crops:cherry_seeds(0.0001)
@@ -722,12 +719,12 @@ drops:
         required_permissions:
             - professions.spices
         drops:
-            - ia.playbox_custom_crops:spiceleaf_seeds(0.0001)
-            - ia.playbox_custom_crops:basil_seeds(0.0001)
-            - ia.playbox_custom_crops:blackpepper_seeds(0.0001)
-            - ia.playbox_custom_crops:vanilla_seeds(0.0001)
-            - ia.playbox_custom_crops:cinnamon_seeds(0.0001)
-            - ia.playbox_custom_crops:nut_seeds(0.0001)
+            - ia.playbox_custom_crops:spiceleaf_seeds(0.0002167)
+            - ia.playbox_custom_crops:basil_seeds(0.0002167)
+            - ia.playbox_custom_crops:blackpepper_seeds(0.0002167)
+            - ia.playbox_custom_crops:vanilla_seeds(0.0002167)
+            - ia.playbox_custom_crops:cinnamon_seeds(0.0002167)
+            - ia.playbox_custom_crops:nut_seeds(0.0002167)
     sugar_drops:
         materials:
             - sugar_cane

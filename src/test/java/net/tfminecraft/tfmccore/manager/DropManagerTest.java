@@ -20,6 +20,7 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.Block;
+import org.bukkit.block.data.Ageable;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.block.data.type.Leaves;
 import org.bukkit.entity.Player;
@@ -32,6 +33,7 @@ import org.bukkit.scheduler.BukkitTask;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 
@@ -146,19 +148,46 @@ class DropManagerTest {
         exerciseBreak(material, false);
     }
 
-    private void exerciseBreak(Material material, boolean persistent) {
-        Block block = new LogTestWorld().block(0, 80, 0);
-        when(block.getType()).thenReturn(material);
-        if (persistent && !material.name().endsWith("_LEAVES")) {
-            new PlacedLogTracker().onPlace(PlacedLogTrackerTest.placement(block));
+    @ParameterizedTest
+    @CsvSource({"WHEAT,7", "CARROTS,7", "POTATOES,7", "BEETROOTS,3"})
+    void fieldCropsOnlyProduceCustomDropsWhenFullyGrown(Material material, int maximumAge) {
+        for (int age = 0; age < maximumAge; age++) {
+            exerciseBreak(material, true, ageable(age, maximumAge));
         }
+        exerciseBreak(material, false, ageable(maximumAge, maximumAge));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"SUGAR_CANE,15", "KELP,25"})
+    void otherAgeablePlantsProduceCustomDropsAtAnyAge(Material material, int maximumAge) {
+        exerciseBreak(material, false, ageable(0, maximumAge));
+        exerciseBreak(material, false, ageable(maximumAge, maximumAge));
+    }
+
+    private static Ageable ageable(int age, int maximumAge) {
+        Ageable data = mock(Ageable.class);
+        when(data.getAge()).thenReturn(age);
+        when(data.getMaximumAge()).thenReturn(maximumAge);
+        return data;
+    }
+
+    private void exerciseBreak(Material material, boolean persistent) {
+        BlockData data = mock(BlockData.class);
         if (material.name().endsWith("_LEAVES")) {
             Leaves leaves = mock(Leaves.class);
             when(leaves.isPersistent()).thenReturn(persistent);
-            when(block.getBlockData()).thenReturn(leaves);
-        } else {
-            when(block.getBlockData()).thenReturn(mock(BlockData.class));
+            data = leaves;
         }
+        exerciseBreak(material, persistent, data);
+    }
+
+    private void exerciseBreak(Material material, boolean blocked, BlockData data) {
+        Block block = new LogTestWorld().block(0, 80, 0);
+        when(block.getType()).thenReturn(material);
+        if (blocked && !(data instanceof Ageable) && !(data instanceof Leaves)) {
+            new PlacedLogTracker().onPlace(PlacedLogTrackerTest.placement(block));
+        }
+        when(block.getBlockData()).thenReturn(data);
         World world = mock(World.class);
         when(world.getName()).thenReturn("test");
         when(block.getWorld()).thenReturn(world);
@@ -194,7 +223,7 @@ class DropManagerTest {
             new DropManager().blockBreak(event);
 
             assertFalse(event.isCancelled());
-            if (persistent) {
+            if (blocked) {
                 assertTrue(event.isDropItems(), "Vanilla harvesting must remain available");
                 verifyNoInteractions(scheduler);
                 verify(drop, never()).trigger(any(), any(), any(), any());

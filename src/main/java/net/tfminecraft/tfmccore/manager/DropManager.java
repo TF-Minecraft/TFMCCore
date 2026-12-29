@@ -2,6 +2,8 @@ package net.tfminecraft.tfmccore.manager;
 
 import org.bukkit.Material;
 import org.bukkit.block.Block;
+import org.bukkit.block.data.Ageable;
+import org.bukkit.block.data.BlockData;
 import org.bukkit.block.data.type.Leaves;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -40,6 +42,12 @@ public class DropManager implements Listener{
             }
         }
         if (!materialMatch) {
+            return;
+        }
+
+        // Hoe harvests and replants change the block before the delayed roll, so read the age now.
+        if (isUnripeCrop(original, b.getBlockData())) {
+            DropDebug.log("break " + p.getName() + " material=" + original + " skip: crop not fully grown");
             return;
         }
 
@@ -89,5 +97,14 @@ public class DropManager implements Listener{
                 }
             }.runTaskLater(TFMCCore.getInstance(), 5L);
         }
+    }
+
+    // Only the replantable field crops: sugar cane and kelp are Ageable too, but their age is not ripeness.
+    private static boolean isUnripeCrop(Material material, BlockData data) {
+        return switch (material) {
+            case WHEAT, CARROTS, POTATOES, BEETROOTS ->
+                    data instanceof Ageable crop && crop.getAge() < crop.getMaximumAge();
+            default -> false;
+        };
     }
 }
