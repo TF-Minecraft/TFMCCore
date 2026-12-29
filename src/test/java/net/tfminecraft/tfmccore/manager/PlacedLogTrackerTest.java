@@ -133,6 +133,35 @@ class PlacedLogTrackerTest {
     }
 
     @Test
+    void landedDebrisIsPlacedAndFormedBlocksAreNatural() {
+        var data = mock(org.bukkit.block.data.BlockData.class);
+        when(data.getMaterial()).thenReturn(Material.BIRCH_LOG);
+        tracker.onEntityChange(new org.bukkit.event.entity.EntityChangeBlockEvent(
+                mock(org.bukkit.entity.FallingBlock.class), log, data));
+        assertTrue(PlacedLogTracker.isPlaced(log));
+        BlockState formed = mock(BlockState.class);
+        when(formed.getBlock()).thenReturn(log);
+        when(formed.getType()).thenReturn(Material.BIRCH_LOG);
+        tracker.onForm(new org.bukkit.event.block.BlockFormEvent(log, formed));
+        assertFalse(PlacedLogTracker.isPlaced(log));
+    }
+
+    @Test
+    void bothHalvesOfATallPlacementAreMarked() {
+        Block upper = world.block(log.getX(), log.getY() + 1, log.getZ());
+        BlockState lowerState = mock(BlockState.class);
+        BlockState upperState = mock(BlockState.class);
+        when(lowerState.getBlock()).thenReturn(log);
+        when(upperState.getBlock()).thenReturn(upper);
+        var event = mock(org.bukkit.event.block.BlockMultiPlaceEvent.class);
+        when(event.canBuild()).thenReturn(true);
+        when(event.getReplacedBlockStates()).thenReturn(List.of(lowerState, upperState));
+        tracker.onPlace(event);
+        assertTrue(PlacedLogTracker.isPlaced(log));
+        assertTrue(PlacedLogTracker.isPlaced(upper));
+    }
+
+    @Test
     void naturalGrowthClearsOldPlacementOnlyWhenSuccessful() throws Exception {
         place(log);
         StructureGrowEvent event = mock(StructureGrowEvent.class);
