@@ -27,6 +27,7 @@ import org.junit.jupiter.api.Test;
 
 /** The stations drawn over the maps at spawn, on a wall of two by two frames. */
 class WallMapTest {
+  private static final Color GOLD = new Color(201, 162, 79);
   private final World world = mock(World.class);
   private final Player player = mock(Player.class);
   private final List<String> went = new ArrayList<>();
@@ -47,17 +48,29 @@ class WallMapTest {
 
   @Test
   void everyStationHasItsMarkerAndItsNameBesideIt() {
-    Color castle = new Color(wall.image().getRGB(200, 200), true);
-    assertEquals(new Color(230, 60, 60), castle);
-    assertNotEquals(castle.getRGB(), wall.image().getRGB(60, 220));
+    Color forge = new Color(wall.image().getRGB(200, 200), true);
+    assertEquals(GOLD, forge);
+    assertEquals(GOLD.getRGB(), wall.image().getRGB(60, 220));
     assertEquals(0, wall.image().getRGB(150, 60));
     assertEquals("forge", wall.at(200, 200).id());
     assertEquals("guns", wall.at(208, 200).id());
     assertEquals("farm", wall.at(75, 220).id());
     assertEquals("dig", wall.at(252, 254).id());
     assertNull(wall.at(150, 60));
-    // the legend
-    assertEquals(castle.getRGB(), wall.image().getRGB(12, 12));
+    // no top-left area legend
+    assertEquals(0, wall.image().getRGB(12, 12));
+  }
+
+  @Test
+  void negativeCornerOffsetsMarkersToTileOrigin() {
+    YamlConfiguration config = new YamlConfiguration();
+    config.set("frames", "140 -36 76 141 -35 76");
+    config.set("corner", List.of(-64, -64));
+    WallMap shifted = new WallMap(config, List.of(station("spawn", "Spawn", "Harbour road", 142, 79)),
+        (who, station) -> went.add(station.id()));
+    assertEquals(GOLD, new Color(shifted.image().getRGB(142 + 64, 79 + 64), true));
+    assertEquals("spawn", shifted.at(142 + 64, 79 + 64).id());
+    assertNull(shifted.at(142, 79));
   }
 
   @Test
@@ -110,10 +123,12 @@ class WallMapTest {
 
     MapCanvas canvas = mock(MapCanvas.class);
     lowerRight.getRenderers().getFirst().render(lowerRight, canvas, player);
-    verify(canvas).setPixelColor(200 - 128, 200 - 128, new Color(230, 60, 60));
+    verify(canvas).setCursors(argThat(cursors -> cursors != null && cursors.size() == 0));
+    verify(canvas).setPixelColor(200 - 128, 200 - 128, GOLD);
     clearInvocations(canvas);
     lowerRight.getRenderers().getFirst().render(lowerRight, canvas, player);
-    verifyNoInteractions(canvas);
+    verify(canvas).setCursors(argThat(cursors -> cursors != null && cursors.size() == 0));
+    verify(canvas, never()).setPixelColor(anyInt(), anyInt(), any());
   }
 
   private boolean click(Entity entity, Vector look) {

@@ -310,4 +310,111 @@ class TrainingTest {
             MMOCore.plugin = old;
         }
     }
+
+    @Test void menuUsesClassIconsGlintSummaryAndFeedback() throws Exception {
+        config.set("classes", List.of("WARRIOR", "MAGE"));
+        var multi = new Training(plugin, config);
+        var multiTarget = multi.places.values().iterator().next();
+        multiTarget.body = dummy;
+        multi.active.put(dummy, multiTarget);
+
+        var interact = mock(PlayerInteractEntityEvent.class);
+        when(interact.getPlayer()).thenReturn(player);
+        when(interact.getRightClicked()).thenReturn(dummy);
+        when(interact.getHand()).thenReturn(EquipmentSlot.HAND);
+        var inventory = mock(Inventory.class);
+        var playerInventory = mock(PlayerInventory.class);
+        when(player.getInventory()).thenReturn(playerInventory);
+        when(player.getAttribute(any())).thenReturn(mock(AttributeInstance.class));
+        when(dummy.isValid()).thenReturn(true);
+        when(dummy.getWorld()).thenReturn(world);
+        when(player.getWorld()).thenReturn(world);
+        when(dummy.getLocation()).thenReturn(new Location(world, 1, 2, 3));
+        when(player.getLocation()).thenReturn(new Location(world, 2, 2, 3));
+        when(inventory.getSize()).thenReturn(54);
+        Map<Integer, ItemStack> slots = new HashMap<>();
+        doAnswer(call -> {
+            slots.put(call.getArgument(0), call.getArgument(1));
+            return null;
+        }).when(inventory).setItem(anyInt(), any());
+        when(server.createInventory(any(), eq(54), any(net.kyori.adventure.text.Component.class))).thenAnswer(call -> {
+            InventoryHolder holder = call.getArgument(0);
+            when(inventory.getHolder()).thenReturn(holder);
+            return inventory;
+        });
+
+        var old = MMOCore.plugin;
+        try (var items = mockStatic(ItemStack.class); var users = mockStatic(PlayerData.class)) {
+            Map<ItemStack, ItemMeta> metas = new IdentityHashMap<>();
+            items.when(() -> ItemStack.of(any(Material.class))).thenAnswer(call -> {
+                ItemStack stack = mock(ItemStack.class);
+                Material mat = call.getArgument(0);
+                when(stack.getType()).thenReturn(mat);
+                ItemMeta meta = mock(ItemMeta.class);
+                metas.put(stack, meta);
+                when(stack.editMeta(any())).thenAnswer(mc -> {
+                    mc.<Consumer<ItemMeta>>getArgument(0).accept(meta);
+                    return true;
+                });
+                return stack;
+            });
+
+            var rawIcon = mock(ItemStack.class);
+            var clonedIcon = mock(ItemStack.class);
+            var iconMeta = mock(ItemMeta.class);
+            when(rawIcon.getType()).thenReturn(Material.IRON_SWORD);
+            when(rawIcon.clone()).thenReturn(clonedIcon);
+            when(clonedIcon.getType()).thenReturn(Material.IRON_SWORD);
+            metas.put(clonedIcon, iconMeta);
+            when(clonedIcon.editMeta(any())).thenAnswer(mc -> {
+                mc.<Consumer<ItemMeta>>getArgument(0).accept(iconMeta);
+                return true;
+            });
+
+            var data = mock(PlayerData.class, RETURNS_DEEP_STUBS);
+            users.when(() -> PlayerData.get(player)).thenReturn(data);
+            MMOCore.plugin = mock(MMOCore.class);
+            var classes = mock(ClassManager.class);
+            var field = MMOCore.class.getField("classManager");
+            field.setAccessible(true);
+            field.set(MMOCore.plugin, classes);
+            var warrior = mock(PlayerClass.class);
+            when(warrior.getName()).thenReturn("Warrior");
+            when(warrior.getIcon()).thenReturn(rawIcon);
+            var mage = mock(PlayerClass.class);
+            when(mage.getName()).thenReturn("Mage");
+            when(mage.getIcon()).thenReturn(null);
+            when(classes.get("WARRIOR")).thenReturn(warrior);
+            when(classes.get("MAGE")).thenReturn(mage);
+
+            multi.menu(interact);
+            var view = mock(InventoryView.class);
+            when(view.getTopInventory()).thenReturn(inventory);
+            when(player.getOpenInventory()).thenReturn(view);
+            doReturn(List.of(player)).when(server).getOnlinePlayers();
+
+            // Warrior uses cloned IRON_SWORD icon; Mage falls back to BOOK; neither selected yet
+            assertSame(clonedIcon, slots.get(18));
+            assertEquals(Material.BOOK, slots.get(19).getType());
+            verify(iconMeta).addItemFlags(ItemFlag.values());
+            verify(iconMeta).setEnchantmentGlintOverride(null);
+            verify(iconMeta).lore(null);
+
+            // Click Warrior -> glint + Selected lore + sound + feedback + summary updated
+            var click = mock(InventoryClickEvent.class);
+            when(click.getInventory()).thenReturn(inventory);
+            when(click.getWhoClicked()).thenReturn(player);
+            when(click.isLeftClick()).thenReturn(true);
+            when(click.getRawSlot()).thenReturn(18);
+            multi.click(click);
+
+            verify(iconMeta).setEnchantmentGlintOverride(Boolean.TRUE);
+            verify(iconMeta).lore(argThat(list -> list != null && list.size() == 1));
+            verify(player).playSound(any(Location.class), eq(Sound.UI_BUTTON_CLICK), eq(1f), eq(1f));
+            assertEquals(Material.ARMOR_STAND, slots.get(4).getType());
+            verify(metas.get(slots.get(4))).displayName(net.kyori.adventure.text.Component.text("Warrior"));
+        } finally {
+            MMOCore.plugin = old;
+        }
+    }
 }
