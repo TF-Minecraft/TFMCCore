@@ -97,7 +97,7 @@ class PlacedLogTrackerTest {
     void configuredRewardsAndNaturalCaneGrowth() throws Exception {
         var config = java.nio.file.Files.createTempFile("placed-drops", ".yml");
         try {
-            java.nio.file.Files.writeString(config, "drops:\n  sample:\n    materials: [stone, diamond_ore, sugar_cane, pumpkin, kelp, fern, wheat]\n    drops: ['v.apple(1)']\n");
+            java.nio.file.Files.writeString(config, "drops:\n  sample:\n    materials: [stone, diamond_ore, sugar_cane, pumpkin, kelp, short_grass, tall_grass, fern, large_fern, wheat]\n    drops: ['v.apple(1)']\n");
             assertTrue(new net.tfminecraft.tfmccore.loader.DropLoader().load(config.toFile()));
             for (Material type : List.of(Material.STONE, Material.DIAMOND_ORE, Material.SUGAR_CANE,
                     Material.PUMPKIN, Material.KELP, Material.FERN, Material.WHEAT)) {
@@ -116,6 +116,18 @@ class PlacedLogTrackerTest {
             dispatch(tracker, new org.bukkit.event.block.BlockGrowEvent(cane, growth));
             when(cane.getType()).thenReturn(Material.SUGAR_CANE);
             assertFalse(PlacedLogTracker.isPlaced(cane));
+            var shapes = java.util.Map.of(Material.KELP, Material.KELP_PLANT,
+                    Material.SHORT_GRASS, Material.TALL_GRASS, Material.FERN, Material.LARGE_FERN);
+            shapes.forEach((planted, grown) -> {
+                Block plant = world.block(2, planted.ordinal(), 2);
+                when(plant.getType()).thenReturn(planted);
+                tracker.onPlace(placement(plant));
+                when(growth.getBlock()).thenReturn(plant);
+                when(growth.getType()).thenReturn(grown);
+                tracker.onPlant(new org.bukkit.event.block.BlockGrowEvent(plant, growth));
+                when(plant.getType()).thenReturn(grown);
+                assertTrue(PlacedLogTracker.isPlaced(plant), planted + " bone-mealed");
+            });
         } finally {
             net.tfminecraft.tfmccore.loader.DropLoader.clear();
             java.nio.file.Files.deleteIfExists(config);
@@ -129,11 +141,11 @@ class PlacedLogTrackerTest {
         when(growth.getBlock()).thenReturn(log);
         when(growth.getType()).thenReturn(Material.BIRCH_LOG);
         tracker.onSpread(new org.bukkit.event.block.BlockSpreadEvent(log, log, growth));
-        assertTrue(PlacedLogTracker.isPlaced(log), "A block that only changes shape stays placed");
-        when(log.getType()).thenReturn(Material.WATER);
+        assertFalse(PlacedLogTracker.isPlaced(log), "Another reward block grew there");
+        place(log);
+        when(growth.getType()).thenReturn(Material.OAK_LOG);
         tracker.onSpread(new org.bukkit.event.block.BlockSpreadEvent(log, log, growth));
-        when(log.getType()).thenReturn(Material.BIRCH_LOG);
-        assertFalse(PlacedLogTracker.isPlaced(log));
+        assertTrue(PlacedLogTracker.isPlaced(log), "The same plant only aged");
     }
 
     @Test

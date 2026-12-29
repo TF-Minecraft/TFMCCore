@@ -102,10 +102,20 @@ public class PlacedLogTracker implements Listener {
         if (tracked(event.getTo())) mark(event.getBlock(), true);
     }
 
+    /** Bone-mealed kelp, grass and ferns change material but are still the planted block. */
+    private static Material plant(Material type) {
+        return switch (type) {
+            case KELP_PLANT -> Material.KELP;
+            case TALL_GRASS -> Material.SHORT_GRASS;
+            case LARGE_FERN -> Material.FERN;
+            default -> type;
+        };
+    }
+
     private static void natural(BlockState state) {
         Block block = state.getBlock();
-        // Cane that ages, or bone-mealed kelp and grass that change shape, are still the planted block.
-        if (tracked(state.getType()) && !tracked(block.getType())) {
+        // Cane that only ages is still the planted block.
+        if (tracked(state.getType()) && plant(block.getType()) != plant(state.getType())) {
             mark(block, false);
         }
     }
