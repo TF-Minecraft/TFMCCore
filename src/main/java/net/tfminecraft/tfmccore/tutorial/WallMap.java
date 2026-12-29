@@ -54,7 +54,6 @@ final class WallMap implements Listener {
 
         @Override
         public void render(MapView map, MapCanvas canvas, Player player) {
-            canvas.setCursors(new MapCursorCollection());
             if (drawn) return;
             drawn = true;
             for (int x = 0; x < TILE; x++) {
@@ -167,7 +166,20 @@ final class WallMap implements Listener {
             Location at = entity.getLocation();
             if (!(((ItemFrame) entity).getItem().getItemMeta() instanceof MapMeta map) || map.getMapView() == null
                     || map.getMapView().getRenderers().stream().anyMatch(Tile.class::isInstance)) continue;
-            map.getMapView().addRenderer(new Tile(image.getSubimage((at.getBlockX() - frames.x0()) * TILE,
+            MapView view = map.getMapView();
+            for (MapRenderer existing : List.copyOf(view.getRenderers())) {
+                view.removeRenderer(existing);
+                view.addRenderer(new MapRenderer(existing.isContextual()) {
+                    @Override
+                    public void render(MapView m, MapCanvas canvas, Player player) {
+                        existing.render(m, canvas, player);
+                        canvas.setCursors(new MapCursorCollection());
+                    }
+                });
+            }
+            view.setTrackingPosition(false);
+            view.setUnlimitedTracking(false);
+            view.addRenderer(new Tile(image.getSubimage((at.getBlockX() - frames.x0()) * TILE,
                     (frames.y1() - at.getBlockY()) * TILE, TILE, TILE)));
         }
     }

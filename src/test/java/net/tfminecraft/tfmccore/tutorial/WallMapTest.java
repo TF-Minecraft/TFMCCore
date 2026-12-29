@@ -101,6 +101,7 @@ class WallMapTest {
     List<MapRenderer> renderers = new ArrayList<>();
     when(view.getRenderers()).thenReturn(renderers);
     doAnswer(call -> renderers.add(call.getArgument(0))).when(view).addRenderer(any());
+    doAnswer(call -> renderers.remove(call.getArgument(0))).when(view).removeRenderer(any());
     return frame;
   }
 
@@ -111,24 +112,32 @@ class WallMapTest {
     verify(world, never()).getNearbyEntities(any(BoundingBox.class), any());
     when(world.isChunkLoaded(8, 4)).thenReturn(true);
     MapView lowerRight = mock(MapView.class);
+    MapRenderer vanilla = mock(MapRenderer.class);
     MapView unset = mock(MapView.class);
     ItemFrame lost = frame(140, -36, unset);
     MapMeta noMap = (MapMeta) lost.getItem().getItemMeta();
     when(noMap.getMapView()).thenReturn(null);
-    List<Entity> frames = List.of(frame(141, -36, lowerRight), frame(140, -35, null), lost);
+    ItemFrame target = frame(141, -36, lowerRight);
+    lowerRight.getRenderers().add(vanilla);
+    List<Entity> frames = List.of(target, frame(140, -35, null), lost);
     when(world.getNearbyEntities(any(BoundingBox.class), any())).thenReturn(frames);
     wall.look(world);
     wall.look(world);
-    assertEquals(1, lowerRight.getRenderers().size());
+    assertEquals(2, lowerRight.getRenderers().size());
+    verify(lowerRight).setTrackingPosition(false);
+    verify(lowerRight).setUnlimitedTracking(false);
+
+    MapCanvas baseCanvas = mock(MapCanvas.class);
+    lowerRight.getRenderers().getFirst().render(lowerRight, baseCanvas, player);
+    verify(vanilla).render(lowerRight, baseCanvas, player);
+    verify(baseCanvas).setCursors(argThat(cursors -> cursors != null && cursors.size() == 0));
 
     MapCanvas canvas = mock(MapCanvas.class);
-    lowerRight.getRenderers().getFirst().render(lowerRight, canvas, player);
-    verify(canvas).setCursors(argThat(cursors -> cursors != null && cursors.size() == 0));
+    lowerRight.getRenderers().getLast().render(lowerRight, canvas, player);
     verify(canvas).setPixelColor(200 - 128, 200 - 128, GOLD);
     clearInvocations(canvas);
-    lowerRight.getRenderers().getFirst().render(lowerRight, canvas, player);
-    verify(canvas).setCursors(argThat(cursors -> cursors != null && cursors.size() == 0));
-    verify(canvas, never()).setPixelColor(anyInt(), anyInt(), any());
+    lowerRight.getRenderers().getLast().render(lowerRight, canvas, player);
+    verifyNoInteractions(canvas);
   }
 
   private boolean click(Entity entity, Vector look) {

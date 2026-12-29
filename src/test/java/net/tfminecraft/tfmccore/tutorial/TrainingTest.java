@@ -397,7 +397,7 @@ class TrainingTest {
             assertSame(clonedIcon, slots.get(18));
             assertEquals(Material.BOOK, slots.get(19).getType());
             verify(iconMeta).addItemFlags(ItemFlag.values());
-            verify(iconMeta).setEnchantmentGlintOverride(null);
+            verify(iconMeta).setEnchantmentGlintOverride(Boolean.FALSE);
             verify(iconMeta).lore(null);
 
             // Click Warrior -> glint + Selected lore + sound + feedback + summary updated
@@ -413,6 +413,42 @@ class TrainingTest {
             verify(player).playSound(any(Location.class), eq(Sound.UI_BUTTON_CLICK), eq(1f), eq(1f));
             assertEquals(Material.ARMOR_STAND, slots.get(4).getType());
             verify(metas.get(slots.get(4))).displayName(net.kyori.adventure.text.Component.text("Warrior"));
+
+            // Equip a custom-named helmet and a plain iron chestplate to cover gearName branches & summary
+            var helmMat = mock(Material.class);
+            when(helmMat.getEquipmentSlot()).thenReturn(EquipmentSlot.HEAD);
+            when(helmMat.name()).thenReturn("IRON_HELMET");
+            var helm = mock(ItemStack.class);
+            var helmCopy = mock(ItemStack.class);
+            var helmMeta = mock(ItemMeta.class);
+            when(helm.getType()).thenReturn(helmMat);
+            when(helm.clone()).thenReturn(helmCopy);
+            when(helmCopy.getType()).thenReturn(helmMat);
+            when(helmCopy.hasItemMeta()).thenReturn(true);
+            when(helmCopy.getItemMeta()).thenReturn(helmMeta);
+            when(helmMeta.hasDisplayName()).thenReturn(true);
+            when(helmMeta.displayName()).thenReturn(net.kyori.adventure.text.Component.text("Crown"));
+
+            var chestMat = mock(Material.class);
+            when(chestMat.getEquipmentSlot()).thenReturn(EquipmentSlot.CHEST);
+            when(chestMat.name()).thenReturn("IRON_CHESTPLATE");
+            var chest = mock(ItemStack.class);
+            var chestCopy = mock(ItemStack.class);
+            when(chest.getType()).thenReturn(chestMat);
+            when(chest.clone()).thenReturn(chestCopy);
+            when(chestCopy.getType()).thenReturn(chestMat);
+
+            try (var tags = mockStatic(NBTItem.class)) {
+                var nbt = mock(NBTItem.class);
+                when(nbt.hasType()).thenReturn(true);
+                tags.when(() -> NBTItem.get(any(ItemStack.class))).thenReturn(nbt);
+                when(click.getRawSlot()).thenReturn(54);
+                when(click.getCurrentItem()).thenReturn(helm);
+                multi.click(click);
+                when(click.getCurrentItem()).thenReturn(chest);
+                multi.click(click);
+            }
+            verify(metas.get(slots.get(4))).lore(argThat(list -> list != null && list.size() == 3));
         } finally {
             MMOCore.plugin = old;
         }

@@ -88,7 +88,7 @@ final class PracticeMenu implements InventoryHolder {
         button.editMeta(meta -> {
             meta.displayName(name(type));
             meta.lore(selected ? List.of(Texts.part("tutorial.training-selected")) : null);
-            meta.setEnchantmentGlintOverride(selected ? Boolean.TRUE : null);
+            meta.setEnchantmentGlintOverride(selected);
             meta.setAttributeModifiers(ImmutableMultimap.of());
             meta.addItemFlags(ItemFlag.values());
         });
