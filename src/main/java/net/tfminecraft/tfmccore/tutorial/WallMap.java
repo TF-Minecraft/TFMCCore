@@ -6,10 +6,7 @@ import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.function.BiConsumer;
 
 import org.bukkit.Location;
@@ -24,6 +21,7 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.inventory.meta.MapMeta;
 import org.bukkit.map.MapCanvas;
+import org.bukkit.map.MapCursorCollection;
 import org.bukkit.map.MapFont;
 import org.bukkit.map.MapRenderer;
 import org.bukkit.map.MapView;
@@ -40,9 +38,8 @@ final class WallMap implements Listener {
     private static final int MARKER = 4;
     private static final int REACH = 9;
     private static final Color BOX = new Color(24, 24, 32);
-    /** Colours that stand out on sea, sand and grass, one per area. */
-    private static final List<Color> AREAS = List.of(new Color(230, 60, 60), new Color(80, 200, 255), new Color(255, 170, 40),
-            new Color(200, 90, 230), new Color(250, 230, 60), new Color(255, 130, 170), new Color(90, 230, 120));
+    /** Uniform TFMC gold for all markers, connector lines and label borders. */
+    private static final Color GOLD = new Color(201, 162, 79);
 
     private record Label(Station station, Point marker, Rectangle name) {}
 
@@ -92,13 +89,8 @@ final class WallMap implements Listener {
     // ---- drawing ----
 
     private void draw(List<Station> stations) {
-        Map<String, Color> areas = new LinkedHashMap<>();
-        for (String area : new LinkedHashSet<>(stations.stream().map(Station::area).toList())) {
-            areas.put(area, AREAS.get(areas.size() % AREAS.size()));
-        }
         Graphics2D pen = image.createGraphics();
         List<Rectangle> taken = new ArrayList<>();
-        taken.add(legend(pen, areas));
         for (Station station : stations) {
             Point at = new Point(Math.round(station.place().get(0)) - west, Math.round(station.place().get(2)) - north);
             taken.add(new Rectangle(at.x - MARKER, at.y - MARKER, 2 * MARKER + 1, 2 * MARKER + 1));
@@ -107,33 +99,17 @@ final class WallMap implements Listener {
         for (Label label : labels) {
             label.name().setBounds(free(label.marker(), width(label.station().name()) + 5, taken));
             taken.add(new Rectangle(label.name()));
-            pen.setColor(areas.get(label.station().area()));
+            pen.setColor(GOLD);
             pen.drawLine(label.marker().x, label.marker().y, (int) label.name().getCenterX(), (int) label.name().getCenterY());
         }
         for (Label label : labels) {
-            Color colour = areas.get(label.station().area());
             pen.setColor(Color.WHITE);
             pen.fillOval(label.marker().x - MARKER, label.marker().y - MARKER, 2 * MARKER + 1, 2 * MARKER + 1);
-            pen.setColor(colour);
+            pen.setColor(GOLD);
             pen.fillOval(label.marker().x - MARKER + 1, label.marker().y - MARKER + 1, 2 * MARKER - 1, 2 * MARKER - 1);
-            sign(pen, label.name(), label.station().name(), colour);
+            sign(pen, label.name(), label.station().name());
         }
         pen.dispose();
-    }
-
-    private Rectangle legend(Graphics2D pen, Map<String, Color> areas) {
-        int width = areas.keySet().stream().mapToInt(WallMap::width).max().orElse(0) + 20;
-        Rectangle box = new Rectangle(6, 6, width, 12 * areas.size() + 5);
-        pen.setColor(BOX);
-        pen.fill(box);
-        int y = box.y + 4;
-        for (Map.Entry<String, Color> area : areas.entrySet()) {
-            pen.setColor(area.getValue());
-            pen.fillRect(box.x + 4, y, 8, 8);
-            text(area.getKey(), box.x + 16, y);
-            y += 12;
-        }
-        return box;
     }
 
     /** The nearest place around a marker where a name covers no other name or marker. */
@@ -153,10 +129,10 @@ final class WallMap implements Listener {
                 Math.max(whole.y, Math.min(at.y - height / 2, whole.y + whole.height - height)), width, height);
     }
 
-    private void sign(Graphics2D pen, Rectangle box, String name, Color colour) {
+    private void sign(Graphics2D pen, Rectangle box, String name) {
         pen.setColor(BOX);
         pen.fill(box);
-        pen.setColor(colour);
+        pen.setColor(GOLD);
         pen.drawRect(box.x, box.y, box.width - 1, box.height - 1);
         text(name, box.x + 3, box.y + 2);
     }
@@ -190,7 +166,20 @@ final class WallMap implements Listener {
             Location at = entity.getLocation();
             if (!(((ItemFrame) entity).getItem().getItemMeta() instanceof MapMeta map) || map.getMapView() == null
                     || map.getMapView().getRenderers().stream().anyMatch(Tile.class::isInstance)) continue;
-            map.getMapView().addRenderer(new Tile(image.getSubimage((at.getBlockX() - frames.x0()) * TILE,
+            MapView view = map.getMapView();
+            for (MapRenderer existing : List.copyOf(view.getRenderers())) {
+                view.removeRenderer(existing);
+                view.addRenderer(new MapRenderer(existing.isContextual()) {
+                    @Override
+                    public void render(MapView m, MapCanvas canvas, Player player) {
+                        existing.render(m, canvas, player);
+                        canvas.setCursors(new MapCursorCollection());
+                    }
+                });
+            }
+            view.setTrackingPosition(false);
+            view.setUnlimitedTracking(false);
+            view.addRenderer(new Tile(image.getSubimage((at.getBlockX() - frames.x0()) * TILE,
                     (frames.y1() - at.getBlockY()) * TILE, TILE, TILE)));
         }
     }

@@ -242,6 +242,30 @@ tutorial:
   training:
     type: info
     text: "Training dummy"
+  training-selected:
+    type: info
+    text: "<hint>Selected"
+  training-no-class:
+    type: info
+    text: "<muted>No class"
+  training-no-gear:
+    type: info
+    text: "<muted>No gear equipped"
+  training-class-set:
+    type: success
+    text: "Dummy class set to <accent>{class}</accent>."
+  training-copied:
+    type: success
+    text: "Dummy copied your gear and class."
+  training-cleared:
+    type: info
+    text: "Dummy gear and class cleared."
+  training-gear-set:
+    type: success
+    text: "Equipped {item} on the dummy."
+  training-gear-removed:
+    type: info
+    text: "Removed {item} from the dummy."
   copy:
     type: info
     text: "<hint>Copy me"
