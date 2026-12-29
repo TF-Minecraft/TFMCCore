@@ -3,6 +3,8 @@ package net.tfminecraft.tfmccore.loader;
 import java.io.File;
 import java.io.IOException;
 import java.util.Collection;
+import java.util.EnumSet;
+import org.bukkit.Material;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -15,7 +17,14 @@ import net.tfminecraft.tfmccore.reference.Drop;
 
 public class DropLoader {
     static Map<String, Drop> oList = new HashMap<>();
-	public static void clear() {
+	private static final EnumSet<Material> tracked = EnumSet.noneOf(Material.class);
+
+    public static boolean tracks(Material material) {
+        return tracked.contains(material);
+    }
+
+    public static void clear() {
+        tracked.clear();
 		oList.clear();
 	}
 	public static Collection<Drop> get() {
@@ -44,6 +53,12 @@ public class DropLoader {
 		}
 		oList.clear();
 		oList.putAll(loaded);
+        tracked.clear();
+        // Empty tables only suppress vanilla drops, even for placed blocks.
+        for (Drop drop : loaded.values()) {
+            tracked.addAll(drop.rewardMaterials());
+        }
+        tracked.removeAll(EnumSet.of(Material.WHEAT, Material.CARROTS, Material.POTATOES, Material.BEETROOTS));
 		return true;
 	}
 }

@@ -115,6 +115,10 @@ public class Drop {
         return block != null && blocks.containsKey(block.getType());
     }
 
+    public java.util.Set<Material> rewardMaterials() {
+        return drops.isEmpty() ? java.util.Set.of() : java.util.Set.copyOf(blocks.keySet());
+    }
+
     public boolean appliesToMaterial(Material material) {
         return material != null && blocks.containsKey(material);
     }
