@@ -32,7 +32,7 @@ class GuideSearchConfigTest {
         assertEquals(Set.of("ooc", "looc", "fooc", "gooc", "helpop"), settings.channels());
         assertEquals(3000, settings.cooldownMillis());
         assertTrue(settings.keywords().get("/characters#injuries").contains("wound"));
-        assertTrue(settings.unanswered().contains("reset profession"));
+        assertTrue(settings.unanswered().contains("soup warmer"));
         GuideSearchConfig empty = new GuideSearchConfig();
         for (String key : List.of("hint", "results", "result", "link-hover", "no-results")) {
             assertEquals(empty.settings().message(key), settings.message(key), key);

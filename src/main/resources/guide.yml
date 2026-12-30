@@ -22,8 +22,12 @@ topics:
     description: "Choose and create characters, and learn how chat, injuries, death and clues work."
   classes:
     path: "/classes"
-    title: "Classes & Professions"
-    description: "Pick a class and a subclass, slot your skills, spend attribute points and level three professions."
+    title: "Classes"
+    description: "Pick a class and a subclass, slot your skills and spend attribute points."
+  professions:
+    path: "/professions"
+    title: "Professions & Perks"
+    description: "Level Crafter, Forager and Herborist, and choose the perks to spend your points on."
   roleplay:
     path: "/roleplay-tools"
     title: "Roleplay Tools"
@@ -64,6 +68,14 @@ topics:
     path: "/materials"
     title: "Materials"
     description: "Every custom crafting material: where to find it and what it makes."
+  mining:
+    path: "/mining"
+    title: "Mining"
+    description: "Make your first pickaxe, and see what stone and ore can drop."
+  woodcutting:
+    path: "/woodcutting"
+    title: "Woodcutting"
+    description: "Make your first hatchet, and see what trees can drop besides logs."
   cooking:
     path: "/cooking"
     title: "Cooking"
