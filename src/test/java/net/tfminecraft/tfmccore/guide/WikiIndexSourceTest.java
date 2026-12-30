@@ -151,9 +151,9 @@ class WikiIndexSourceTest {
 
         assertEquals("ok null", asked.getFirst());
         assertEquals("ok " + MADE, asked.get(1), "Later requests are conditional");
-        assertEquals(22, source.index().size());
+        assertEquals(26, source.index().size());
         assertEquals(WikiIndexTest.json(), Files.readString(copy()));
-        assertEquals(List.of("Wiki search index ready: 22 sections."), logged);
+        assertEquals(List.of("Wiki search index ready: 26 sections."), logged);
     }
 
     @Test
@@ -164,7 +164,7 @@ class WikiIndexSourceTest {
         until(() -> asked.size() >= 4);
 
         assertEquals("down null", asked.getFirst(), "The copy may be from another address");
-        assertEquals(22, source.index().size());
+        assertEquals(26, source.index().size());
         assertEquals(2, logged.size(), logged::toString);
         assertTrue(logged.get(1).contains("HTTP 503") && logged.get(1).contains("The last one stays in use"), logged::toString);
 
@@ -272,7 +272,7 @@ class WikiIndexSourceTest {
         Files.createDirectories(copy().resolve("in-the-way"));
         source(limits(LONG, Duration.ofMillis(20))).start();
         until(() -> asked.size() >= 3);
-        assertEquals(22, source.index().size());
+        assertEquals(26, source.index().size());
         assertEquals(List.of("ok null", "ok null", "ok null"), asked.subList(0, 3));
 
         Files.delete(copy().resolve("in-the-way"));

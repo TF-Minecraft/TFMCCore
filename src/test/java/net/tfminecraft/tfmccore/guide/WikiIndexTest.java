@@ -35,8 +35,12 @@ class WikiIndexTest {
         row(rows, "/wiki/characters", "Characters", null, "Choose and create characters");
         row(rows, "/wiki/characters#injuries", "Characters", "Injuries", "A wound or a broken leg heals with surgery bandage");
         row(rows, "/wiki/characters#persona", "Characters", "Customising your character", "alias name colour");
-        row(rows, "/wiki/classes", "Classes & Professions", null, "Pick a class");
-        row(rows, "/wiki/classes#skills", "Classes & Professions", "Skill slots and points", "spend a skill point in the menu");
+        row(rows, "/wiki/classes", "Classes", null, "Pick a class");
+        row(rows, "/wiki/classes#skills", "Classes", "Skill slots and points", "spend a skill point in the menu");
+        row(rows, "/wiki/professions", "Professions & Perks", null, "Crafter Forager Herborist");
+        row(rows, "/wiki/professions#points", "Professions & Perks", "Levels and points", "profession perk point remove reset");
+        row(rows, "/wiki/professions#perks", "Professions & Perks", "All perks", "perk");
+        row(rows, "/wiki/furniture#candles", "Furniture", "Candles", "candle string honeycomb");
         row(rows, "/wiki/war", "War & Mercenaries", null, "war declare battle");
         row(rows, "/wiki/war#battles", "War & Mercenaries", "Battle days", "battle capture point siege");
         row(rows, "/wiki/animal-husbandry", "Animal Husbandry", null, "horses and cows");
@@ -124,6 +128,10 @@ class WikiIndexTest {
             i have a skill point, how do i spend it               | /classes#skills
             how do i breed horses if i have a mare                | /animal-husbandry#breeding
             how do i make steel ingots mister                     | /materials/steel-ingot
+            how do i reset my profession?                         | /professions#points
+            can i remove a perk?                                  | /professions#points
+            what do perks do                                      | /professions#perks
+            how do i make candles                                 | /furniture#candles
             """)
     void aQuestionTheWikiAnswersGetsItsSection(String line, String path) {
         assertEquals(path.equals("-") ? "" : path, wiki.answer(line).map(WikiIndex.Entry::path).orElse(""), line);
@@ -136,7 +144,7 @@ class WikiIndexTest {
             "how does he breed horses", "how do you live", "how are you", "how", "where", "what", "way", "can", "where are the horses",
             "how many horses do you have", "how long have you been breeding horses", "what do you think of horses", "what does he breed",
             "what is this", "what is my alias", "what is going on", "can you breed horses?", "can i have a windrider?", "can i breed horses",
-            "do i need horses?", "what is your steel ingot", "how do i reset my profession?",
+            "do i need horses?", "what is your steel ingot", "how do i make a soup warmer?",
             "how do i arrow", "how do i use arrows", "how do i overview", "how do i zeppelins", "can i factions?", "what is love", "how do i make dragons",
             "that is the way", "possible", "it is possible to breed horses", "there is a way to breed horses", "i do know a way to breed horses",
             "let me explain a way to breed horses", "i can explain how to breed horses", "is he sure it is a way to breed horses",
@@ -157,7 +165,8 @@ class WikiIndexTest {
         assertEquals(List.of(), wiki.search("dragons", 3));
         assertEquals(List.of(), wiki.search("how to", 3));
         assertEquals(List.of(), wiki.search("", 3));
-        assertEquals(List.of(), wiki.search("reset profession", 3));
+        assertEquals("/professions#points", paths(wiki.search("reset profession", 3)).getFirst());
+        assertEquals(List.of(), wiki.search("soup warmer", 3));
     }
 
     @Test
@@ -168,7 +177,7 @@ class WikiIndexTest {
 
     @Test
     void onlyOurOwnPagesAreKeptAndUnknownKeywordPathsAreNamed() {
-        assertEquals(22, wiki.size());
+        assertEquals(26, wiki.size());
         assertEquals(List.of("/nowhere"), wiki.missing(List.of("/war", "/nowhere")));
     }
 

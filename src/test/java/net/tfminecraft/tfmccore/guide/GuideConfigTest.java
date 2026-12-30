@@ -26,12 +26,13 @@ class GuideConfigTest {
         GuideConfig config = bundled();
 
         List<String> ids = config.topics().stream().map(GuideConfig.Topic::id).toList();
-        assertEquals(List.of("overview", "start", "characters", "classes", "roleplay", "factions", "government",
-                "guilds", "war", "money", "crafting", "gems", "woodworking", "materials", "cooking", "farming",
+        assertEquals(List.of("overview", "start", "characters", "classes", "professions", "roleplay", "factions", "government",
+                "guilds", "war", "money", "crafting", "gems", "woodworking", "materials", "mining", "woodcutting", "cooking", "farming",
                 "fishing", "animals", "brewing", "nodes", "magic", "research", "archaeology", "vehicles", "guns",
                 "thievery", "locks", "medicine", "account", "commands"), ids);
         assertEquals(WIKI, config.topic("overview").orElseThrow().url());
         assertEquals(WIKI + "/factions#government", config.topic("government").orElseThrow().url());
+        assertEquals(WIKI + "/professions", config.topic("professions").orElseThrow().url());
         assertEquals(WIKI + "/vehicles", config.topic("vehicles").orElseThrow().url());
         assertEquals(WIKI + "/animal-husbandry", config.topic("animals").orElseThrow().url());
         Set<String> urls = new HashSet<>();
