@@ -166,6 +166,7 @@ class WikiIndexTest {
         assertEquals(List.of(), wiki.search("how to", 3));
         assertEquals(List.of(), wiki.search("", 3));
         assertEquals("/professions#points", paths(wiki.search("reset profession", 3)).getFirst());
+        assertEquals(List.of(), wiki.search("soup warmer", 3));
     }
 
     @Test
