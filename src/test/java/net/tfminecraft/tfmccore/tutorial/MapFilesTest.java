@@ -127,6 +127,28 @@ class MapFilesTest {
     file.put(8196, (byte) 9);
     Files.write(path, file.array());
     assertThrows(IOException.class, () -> RegionFiles.chunk(path, 0));
+    file.put(8196, (byte) (128 | 2));
+    Files.write(path, file.array());
+    assertFalse(RegionFiles.sweep(path, directory.resolve("ext.mca")));
+  }
+
+  @Test
+  void temporaryChestsHaveTheirItemsClearedOnCleanSave() throws IOException {
+    Map<String, Object> item = Map.of("id", "minecraft:diamond", "count", (byte) 4);
+    Map<String, Object> tempChest = new java.util.LinkedHashMap<>(Map.of(
+        "id", "minecraft:chest",
+        "PublicBukkitValues", Map.of("tfmccore:tutorial_chest", (byte) 1),
+        "Items", List.of(item)));
+    Map<String, Object> normalChest = new java.util.LinkedHashMap<>(Map.of(
+        "id", "minecraft:chest",
+        "Items", List.of(item)));
+    Path file = region(Map.of(0, Map.of("block_entities", List.of(tempChest, normalChest))));
+    Path swept = directory.resolve("new/chests.mca");
+    assertTrue(RegionFiles.sweepTemporaryChests(file, swept));
+    List<Map<String, Object>> bes = Nbt.maps(RegionFiles.chunk(swept, 0).get("block_entities"));
+    assertEquals(List.of(), Nbt.maps(bes.get(0).get("Items")));
+    assertEquals(List.of(item), Nbt.maps(bes.get(1).get("Items")));
+    assertFalse(RegionFiles.sweepTemporaryChests(swept, directory.resolve("chests2.mca")));
   }
 
   @Test

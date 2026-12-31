@@ -3,17 +3,21 @@ package net.tfminecraft.tfmccore.tutorial;
 import java.util.List;
 import java.util.logging.Level;
 
+import io.papermc.paper.event.player.PlayerInventorySlotChangeEvent;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
+import org.bukkit.block.TileState;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Cancellable;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.event.world.WorldSaveEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
@@ -110,6 +114,23 @@ final class Storage implements Listener {
         });
     }
 
+    /** Synchronous persistence when an item moves between player bags and storage, closing the same-tick autosave gap. */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onSlotChange(PlayerInventorySlotChangeEvent event) {
+        Player player = event.getPlayer();
+        Inventory open = player.getOpenInventory().getTopInventory();
+        if (isStorage(open)) save(player, open);
+    }
+
+    /** Flush open storages whenever a world saves. */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onWorldSave(WorldSaveEvent event) {
+        for (Player player : List.copyOf(plugin.getServer().getOnlinePlayers())) {
+            Inventory open = player.getOpenInventory().getTopInventory();
+            if (isStorage(open)) save(player, open);
+        }
+    }
+
     /** Also when they leave the server, before anything saves them. */
     @EventHandler
     public void onClose(InventoryCloseEvent event) {
@@ -123,6 +144,16 @@ final class Storage implements Listener {
             if (!isStorage(open)) continue;
             save(player, open);
             player.closeInventory();
+        }
+    }
+
+    /** Mark placed temporary chests on their block entity so clean-copy saves never capture their contents. */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onPlace(BlockPlaceEvent event) {
+        if (!event.getItemInHand().getPersistentDataContainer().has(CHEST)) return;
+        if (event.getBlockPlaced().getState() instanceof TileState tile) {
+            tile.getPersistentDataContainer().set(CHEST, PersistentDataType.BOOLEAN, true);
+            tile.update(false, false);
         }
     }
 

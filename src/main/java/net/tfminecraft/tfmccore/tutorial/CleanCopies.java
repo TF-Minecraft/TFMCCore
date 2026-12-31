@@ -8,6 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
@@ -137,28 +138,31 @@ final class CleanCopies {
         SortedMap<String, Long> live = MapData.live(server);
         live.keySet().removeIf(file -> !MapData.allowed(file) || file.startsWith(MapData.DISTANT_VIEW + "/"));
         needSpace(0, spare);
-        Path swept = folder.resolve("swept");
+        Files.createDirectories(folder);
+        Path swept = Files.createTempDirectory(folder, "swept-");
+        List<Path> created = new ArrayList<>();
         SortedMap<String, Path> from = new TreeMap<>();
         try {
             for (Map.Entry<String, Long> file : live.entrySet()) {
                 Path source = server.resolve(file.getKey());
-                if (file.getKey().startsWith(MapData.ENTITIES)) {
+                String key = file.getKey();
+                if (key.endsWith(".mca") && (key.startsWith(MapData.ENTITIES) || key.startsWith(MapData.REGIONS))) {
                     Path without = swept.resolve(from.size() + ".mca");
-                    if (RegionFiles.sweep(source, without)) {
+                    boolean changed = key.startsWith(MapData.ENTITIES)
+                            ? RegionFiles.sweep(source, without)
+                            : RegionFiles.sweepTemporaryChests(source, without);
+                    if (changed) {
+                        created.add(without);
                         source = without;
                         file.setValue(Files.size(without));
                     }
                 }
-                from.put(file.getKey(), source);
+                from.put(key, source);
             }
             return save(from, live, worldId, by, at, spare);
         } finally {
-            if (Files.exists(swept)) {
-                try (var files = Files.list(swept)) {
-                    for (Path file : files.toList()) Files.delete(file);
-                }
-                Files.delete(swept);
-            }
+            for (Path file : created) Files.deleteIfExists(file);
+            Files.deleteIfExists(swept);
         }
     }
 

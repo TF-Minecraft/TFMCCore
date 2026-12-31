@@ -28,6 +28,7 @@ final class RegionFiles {
     private static final int CHUNKS = 1024;
     private static final byte DEFLATE = 2;
     private static final Set<Object> ON_THE_GROUND = Set.of("minecraft:item", "minecraft:experience_orb");
+    private static final String TEMP_CHEST_KEY = "tfmccore:tutorial_chest";
 
     private RegionFiles() {}
 
@@ -40,15 +41,19 @@ final class RegionFiles {
         return "r." + (chunkX >> 5) + "." + (chunkZ >> 5) + ".mca";
     }
 
-    /** One chunk, or null when the file has none there. */
-    static Map<String, Object> chunk(Path file, int index) throws IOException {
+    /** One chunk, or null when the file has none there or when {@code skipExternal} is true and the chunk is external (.mcc). */
+    private static Map<String, Object> chunk(Path file, int index, boolean skipExternal) throws IOException {
         try (RandomAccessFile in = new RandomAccessFile(file.toFile(), "r")) {
             in.seek(index * 4L);
             int place = in.readInt();
             if (place == 0) return null;
-            in.seek((place >>> 8) * (long) SECTOR);
-            byte[] packed = new byte[in.readInt() - 1];
+            long offset = (place >>> 8) * (long) SECTOR;
+            if (skipExternal && (offset < 2L * SECTOR || offset + 5 > in.length())) return null;
+            in.seek(offset);
+            int len = in.readInt();
             byte how = in.readByte();
+            if (skipExternal && ((how & 0x80) != 0 || len < 1 || offset + 4L + len > in.length())) return null;
+            byte[] packed = new byte[len - 1];
             in.readFully(packed);
             ByteArrayInputStream bytes = new ByteArrayInputStream(packed);
             InputStream plain = switch (how) {
@@ -58,6 +63,11 @@ final class RegionFiles {
             };
             return Nbt.read(new DataInputStream(new BufferedInputStream(plain)));
         }
+    }
+
+    /** One chunk, or null when the file has none there. */
+    static Map<String, Object> chunk(Path file, int index) throws IOException {
+        return chunk(file, index, false);
     }
 
     /** Writes the file again with these chunks in place of its own. All others are copied as they are. {@code from} may be null. */
@@ -98,12 +108,44 @@ final class RegionFiles {
         Map<Integer, Map<String, Object>> swept = new HashMap<>();
         if (Files.size(from) < 2 * SECTOR) return false; // the server makes empty ones
         for (int index = 0; index < CHUNKS; index++) {
-            Map<String, Object> chunk = chunk(from, index);
+            Map<String, Object> chunk = chunk(from, index, true);
             List<Map<String, Object>> all = chunk == null ? List.of() : Nbt.maps(chunk.get("Entities"));
             List<Map<String, Object>> kept = all.stream().filter(entity -> !ON_THE_GROUND.contains(entity.get("id"))).toList();
             if (kept.size() == all.size()) continue;
             chunk.put("Entities", kept);
             swept.put(index, chunk);
+        }
+        if (swept.isEmpty()) return false;
+        Files.createDirectories(to.getParent());
+        replace(from, to, swept);
+        return true;
+    }
+
+    /**
+     * Clears the contents of any placed temporary tutorial chests in a terrain region file so a clean copy can never
+     * duplicate their contents across resets.
+     *
+     * @return whether any temporary chest had contents cleared; without it nothing is written
+     */
+    @SuppressWarnings("unchecked")
+    static boolean sweepTemporaryChests(Path from, Path to) throws IOException {
+        Map<Integer, Map<String, Object>> swept = new HashMap<>();
+        if (Files.size(from) < 2 * SECTOR) return false;
+        for (int index = 0; index < CHUNKS; index++) {
+            Map<String, Object> chunk = chunk(from, index, true);
+            if (chunk == null) continue;
+            List<Map<String, Object>> blockEntities = Nbt.maps(chunk.get("block_entities"));
+            boolean changed = false;
+            for (Map<String, Object> be : blockEntities) {
+                Object bukkit = be.get("PublicBukkitValues");
+                if (!(bukkit instanceof Map<?, ?> values) || !values.containsKey(TEMP_CHEST_KEY)) continue;
+                List<Map<String, Object>> items = Nbt.maps(be.get("Items"));
+                if (!items.isEmpty()) {
+                    be.put("Items", List.of());
+                    changed = true;
+                }
+            }
+            if (changed) swept.put(index, chunk);
         }
         if (swept.isEmpty()) return false;
         Files.createDirectories(to.getParent());

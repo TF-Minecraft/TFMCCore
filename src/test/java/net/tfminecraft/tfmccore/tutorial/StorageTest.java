@@ -269,4 +269,35 @@ class StorageTest {
     storage.giveChest(player);
     assertEquals(List.of("You still have a chest in your bags. Put that one up first."), said.only(player));
   }
+
+  @Test
+  void slotChangeAndWorldSavePersistOpenStorageImmediately() {
+    storage.open(player);
+    slots[3] = own;
+    var slotEvent = mock(io.papermc.paper.event.player.PlayerInventorySlotChangeEvent.class);
+    when(slotEvent.getPlayer()).thenReturn(player);
+    storage.onSlotChange(slotEvent);
+    assertEquals("own3", kept());
+
+    slots[4] = own;
+    storage.onWorldSave(mock(org.bukkit.event.world.WorldSaveEvent.class));
+    assertEquals("own3 own4", kept());
+  }
+
+  @Test
+  void placingATemporaryChestMarksItsBlockEntity() {
+    var place = mock(org.bukkit.event.block.BlockPlaceEvent.class);
+    var block = mock(org.bukkit.block.Block.class);
+    var tile = mock(org.bukkit.block.TileState.class);
+    var tileData = mock(PersistentDataContainer.class);
+    when(place.getItemInHand()).thenReturn(own);
+    when(own.getPersistentDataContainer().has(any())).thenReturn(true);
+    when(place.getBlockPlaced()).thenReturn(block);
+    when(block.getState()).thenReturn(tile);
+    when(tile.getPersistentDataContainer()).thenReturn(tileData);
+
+    storage.onPlace(place);
+    verify(tileData).set(any(), any(), eq(true));
+    verify(tile).update(false, false);
+  }
 }

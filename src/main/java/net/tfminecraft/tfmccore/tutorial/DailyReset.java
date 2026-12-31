@@ -115,6 +115,7 @@ final class DailyReset {
                 return repaired ? new Report(at, 0, 0, 0, 0, 0, millis(began), true, "the daily reset is switched off") : null;
             }
             String worldId = rightServer();
+            MapData.noLinks(server, FOLDER);
             for (String own : List.of("objects", "versions")) MapData.noLinks(server, FOLDER + "/" + own);
             String problem = planned(worldId, at);
             CleanCopies.Version clean = copies.version(copies.current());

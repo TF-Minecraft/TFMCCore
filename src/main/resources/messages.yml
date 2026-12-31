@@ -430,9 +430,11 @@ tutorial:
     text: "<text>Your storage"
   storage-lent:
     type: error
+    sound: none
     text: "This was lent to you and stays at its station."
   storage-broken:
     type: error
+    sound: none
     text: "Your storage can't be opened right now. Please tell a helper."
   chest-name:
     type: info

@@ -129,7 +129,7 @@ class TextsTest {
       if (message.type() == MessageType.ERROR) assertEquals("none", yaml.getString(key + ".sound"), key);
       boolean countdown = key.equals("tutorial.reset-in") || key.equals("tutorial.reset-cancelled");
       assertEquals(countdown, message.type() == MessageType.BROADCAST, key);
-      boolean visitors = key.matches("tutorial\\.(welcome|search|sign|window|menu|kit|arrived|empt|no-way|training).*") || result
+      boolean visitors = key.matches("tutorial\\.(welcome|search|sign|window|menu|kit|arrived|empt|no-way|training|storage|chest).*") || result
           || Set.of("tutorial.copy", "tutorial.clear-build", "tutorial.pick",
               "tutorial.remove-piece").contains(key);
       boolean staff = key.startsWith("staff.") || key.startsWith("tutorial.") && !countdown && !visitors || key.equals("pack.oversized");
