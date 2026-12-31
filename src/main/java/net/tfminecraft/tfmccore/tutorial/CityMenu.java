@@ -1,8 +1,10 @@
 package net.tfminecraft.tfmccore.tutorial;
 
 import java.util.List;
+import java.util.Map;
 
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
@@ -24,16 +26,21 @@ final class CityMenu {
     private final Plugin plugin;
     private final Course course;
     private final List<Shortcut> shortcuts;
+    private final Map<String, Icon> icons;
     private final Kits kits;
     private final Visits visits;
+    private final Storage storage;
     private final Lobby lobby;
 
-    CityMenu(Plugin plugin, Course course, List<Shortcut> shortcuts, Kits kits, Visits visits, Lobby lobby) {
+    /** @param icons other looks for the buttons that are always there, by their name */
+    CityMenu(Plugin plugin, Course course, List<Shortcut> shortcuts, Map<String, Icon> icons, Kits kits, Visits visits, Storage storage, Lobby lobby) {
         this.plugin = plugin;
         this.course = course;
         this.shortcuts = shortcuts;
+        this.icons = icons;
         this.kits = kits;
         this.visits = visits;
+        this.storage = storage;
         this.lobby = lobby;
     }
 
@@ -45,8 +52,16 @@ final class CityMenu {
         return shortcuts;
     }
 
+    Icon icon(String button, Material otherwise) {
+        return icons.getOrDefault(button, new Icon("", otherwise));
+    }
+
     Visits visits() {
         return visits;
+    }
+
+    Storage storage() {
+        return storage;
     }
 
     void leave(Player player) {

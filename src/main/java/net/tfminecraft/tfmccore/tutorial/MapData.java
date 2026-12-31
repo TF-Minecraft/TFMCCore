@@ -26,6 +26,8 @@ final class MapData {
     /** Tutorial's own world. Main, Dev and the Lobby have other IDs. */
     static final String WORLD_ID = "60223e1e-5c82-4a98-a184-91624bc75e47";
     static final String CITY = WORLD + "/region/r.0.0.mca";
+    static final String REGIONS = WORLD + "/region/";
+    static final String ENTITIES = WORLD + "/entities/";
     /** The distant view. It is never part of a clean copy: the server fills it again. */
     static final String DISTANT_VIEW = WORLD + "/vss-lod";
 

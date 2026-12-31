@@ -8,6 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
@@ -122,6 +123,7 @@ final class CleanCopies {
 
     /**
      * Makes the live map a new version and uses it. Only safe while no world and no plugin has the files open.
+     * What lies on the ground stays out of it, or every reset would put it back.
      *
      * @return the new version, or the old one when nothing differs
      */
@@ -135,7 +137,52 @@ final class CleanCopies {
         }
         SortedMap<String, Long> live = MapData.live(server);
         live.keySet().removeIf(file -> !MapData.allowed(file) || file.startsWith(MapData.DISTANT_VIEW + "/"));
-        Map<String, String> hashes = hashes(live.keySet(), server::resolve);
+        needSpace(0, spare);
+        int before = current();
+        Version old = before == 0 ? null : version(before);
+        Files.createDirectories(folder);
+        Path swept = Files.createTempDirectory(folder, "swept-");
+        List<Path> created = new ArrayList<>();
+        SortedMap<String, Path> from = new TreeMap<>();
+        try {
+            for (Map.Entry<String, Long> file : live.entrySet()) {
+                Path source = server.resolve(file.getKey());
+                String key = file.getKey();
+                boolean entities = key.startsWith(MapData.ENTITIES);
+                boolean regions = key.startsWith(MapData.REGIONS);
+                if ((entities || regions) && (key.endsWith(".mca") || key.endsWith(".mcc"))) {
+                    // Unchanged terrain regions already match the previous clean copy: skip unpacking them.
+                    boolean unchangedRegion = regions && unchanged(old, key, file.getValue(), source);
+                    if (!unchangedRegion) {
+                        Path without = swept.resolve(from.size() + (key.endsWith(".mcc") ? ".mcc" : ".mca"));
+                        created.add(without);
+                        boolean changed = key.endsWith(".mcc")
+                                ? RegionFiles.sweepExternal(source, without, entities)
+                                : entities ? RegionFiles.sweep(source, without) : RegionFiles.sweepTemporaryChests(source, without);
+                        if (changed) {
+                            source = without;
+                            file.setValue(Files.size(without));
+                        }
+                    }
+                }
+                from.put(key, source);
+            }
+            return save(from, live, worldId, by, at, spare);
+        } finally {
+            for (Path file : created) Files.deleteIfExists(file);
+            Files.deleteIfExists(swept);
+        }
+    }
+
+    private static boolean unchanged(Version old, String key, long size, Path source) throws IOException {
+        Entry prev = old == null ? null : old.files().get(key);
+        return prev != null && prev.size() == size && prev.sha256().equals(sha256(source));
+    }
+
+    /** @param from where each file of the new version is now */
+    private Version save(SortedMap<String, Path> from, SortedMap<String, Long> live, String worldId, String by, String at, long spare)
+            throws IOException {
+        Map<String, String> hashes = hashes(live.keySet(), from::get);
         SortedMap<String, Entry> files = new TreeMap<>();
         live.forEach((file, size) -> files.put(file, new Entry(size, hashes.get(file))));
 
@@ -148,7 +195,7 @@ final class CleanCopies {
         needSpace(needed, spare);
         for (var file : files.entrySet()) {
             Path object = object(file.getValue().sha256());
-            if (!Files.exists(object)) copy(server.resolve(file.getKey()), object, file.getValue().sha256());
+            if (!Files.exists(object)) copy(from.get(file.getKey()), object, file.getValue().sha256());
         }
         for (Entry entry : files.values()) syncFolder(object(entry.sha256()).getParent());
         syncFolder(folder.resolve("objects"));

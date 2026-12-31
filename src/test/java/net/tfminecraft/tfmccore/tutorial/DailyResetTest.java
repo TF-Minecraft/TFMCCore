@@ -548,10 +548,32 @@ class DailyResetTest {
   void theSpaceCheckCountsEqualFilesOnce() throws IOException {
     CleanCopies copies = tutorial.reset().copies;
     String big = "x".repeat(4 << 20);
-    for (int i = 0; i < 8; i++) tutorial.write("TFMC_S2/region/r.9." + i + ".mca", big);
+    for (int i = 0; i < 8; i++) tutorial.write("TFMC_S2/poi/r.9." + i + ".mca", big);
     // 24 MB are free above the reserve: enough for the 4 MB that are stored, not for 8 times 4 MB
     long spare = Files.getFileStore(directory).getUsableSpace() - (24 << 20);
     assertEquals(2, copies.save(tutorial.server, MapData.WORLD_ID, "Builder", "2026-12-28T10:00:00", spare).version());
+  }
+
+  @Test
+  void whatLaysOnTheGroundAtASaveNeverComesBack() throws IOException {
+    java.nio.file.Path file = tutorial.server.resolve("TFMC_S2/entities/r.0.0.mca");
+    Files.createDirectories(file.getParent());
+    java.util.Map<String, Object> frame = java.util.Map.of("id", "minecraft:item_frame"), sign = java.util.Map.of("id", "minecraft:item");
+    RegionFiles.replace(null, file, java.util.Map.of(5, java.util.Map.of("Entities", java.util.List.of(frame, sign))));
+    tutorial.write("TFMC_S2/entities/r.0.1.mca", "");
+    java.nio.file.Path ext = tutorial.server.resolve("TFMC_S2/entities/c.0.0.mcc");
+    try (var out = new java.io.DataOutputStream(new java.util.zip.DeflaterOutputStream(Files.newOutputStream(ext)))) {
+      Nbt.write(out, java.util.Map.of("Entities", java.util.List.of(frame, sign)));
+    }
+    tutorial.reset().copies.request(new CleanCopies.Request("save", 1, "Builder", "2026-12-28T10:00:00"));
+    DailyReset.Report report = run();
+    assertNull(report.problem());
+    assertEquals(2, report.version());
+    assertEquals(java.util.Map.of("Entities", java.util.List.of(frame)), RegionFiles.chunk(file, 5));
+    assertEquals("", tutorial.read("TFMC_S2/entities/r.0.1.mca"));
+    try (var entries = Files.list(tutorial.server.resolve("tutorial-reset"))) {
+      assertTrue(entries.noneMatch(p -> p.getFileName().toString().startsWith("swept-")));
+    }
   }
 
   @Test

@@ -98,6 +98,23 @@ class MapFilesTest {
   }
 
   @Test
+  void whatLiesOnTheGroundIsSweptOutAndTheRestStays() throws IOException {
+    Map<String, Object> frame = Map.of("id", "minecraft:item_frame"), sign = Map.of("id", "minecraft:item"), experience = Map.of("id", "minecraft:experience_orb");
+    Path file = region(Map.of(0, Map.of("Entities", List.of(frame, sign)), 3, Map.of("Entities", List.of(experience), "a", "x"),
+        7, Map.of("Entities", List.of(frame)), 9, Map.of("a", "no entities")));
+    Path swept = directory.resolve("new/swept.mca");
+    assertTrue(RegionFiles.sweep(file, swept));
+    assertEquals(Map.of("Entities", List.of(frame)), RegionFiles.chunk(swept, 0));
+    assertEquals(Map.of("Entities", List.of(), "a", "x"), RegionFiles.chunk(swept, 3));
+    assertEquals(Map.of("Entities", List.of(frame)), RegionFiles.chunk(swept, 7));
+    assertEquals(Map.of("a", "no entities"), RegionFiles.chunk(swept, 9));
+    Path again = directory.resolve("again.mca");
+    assertFalse(RegionFiles.sweep(swept, again));
+    assertFalse(RegionFiles.sweep(Files.write(directory.resolve("none.mca"), new byte[0]), again));
+    assertFalse(Files.exists(again));
+  }
+
+  @Test
   void chunksPackedTheOlderWayAreReadAndUnknownOnesRefused() throws IOException {
     ByteArrayOutputStream packed = new ByteArrayOutputStream();
     try (var out = new GZIPOutputStream(packed)) {
@@ -110,6 +127,54 @@ class MapFilesTest {
     file.put(8196, (byte) 9);
     Files.write(path, file.array());
     assertThrows(IOException.class, () -> RegionFiles.chunk(path, 0));
+    file.put(8196, (byte) (128 | 2));
+    Files.write(path, file.array());
+    assertFalse(RegionFiles.sweep(path, directory.resolve("ext.mca")));
+  }
+
+  @Test
+  void temporaryChestsHaveTheirItemsClearedOnCleanSave() throws IOException {
+    Map<String, Object> item = Map.of("id", "minecraft:diamond", "count", (byte) 4);
+    Map<String, Object> tempChest = new java.util.LinkedHashMap<>(Map.of(
+        "id", "minecraft:chest",
+        "PublicBukkitValues", Map.of("tfmccore:tutorial_chest", (byte) 1),
+        "Items", List.of(item)));
+    Map<String, Object> normalChest = new java.util.LinkedHashMap<>(Map.of(
+        "id", "minecraft:chest",
+        "Items", List.of(item)));
+    Path file = region(Map.of(0, Map.of("block_entities", List.of(tempChest, normalChest))));
+    Path swept = directory.resolve("new/chests.mca");
+    assertTrue(RegionFiles.sweepTemporaryChests(file, swept));
+    List<Map<String, Object>> bes = Nbt.maps(RegionFiles.chunk(swept, 0).get("block_entities"));
+    assertEquals(List.of(), Nbt.maps(bes.get(0).get("Items")));
+    assertEquals(List.of(item), Nbt.maps(bes.get(1).get("Items")));
+    assertFalse(RegionFiles.sweepTemporaryChests(swept, directory.resolve("chests2.mca")));
+  }
+
+  @Test
+  void externalMccChunksAreSweptForDropsAndTemporaryChests() throws IOException {
+    Map<String, Object> frame = Map.of("id", "minecraft:item_frame"), sign = Map.of("id", "minecraft:item");
+    Path entMcc = directory.resolve("c.0.0.mcc");
+    try (var out = new java.io.DataOutputStream(new java.util.zip.DeflaterOutputStream(Files.newOutputStream(entMcc)))) {
+      Nbt.write(out, Map.of("Entities", List.of(frame, sign)));
+    }
+    Path entOut = directory.resolve("out/c.0.0.mcc");
+    assertTrue(RegionFiles.sweepExternal(entMcc, entOut, true));
+    assertFalse(RegionFiles.sweepExternal(entOut, directory.resolve("out/c.0.0b.mcc"), true));
+
+    Map<String, Object> item = Map.of("id", "minecraft:diamond", "count", (byte) 2);
+    Map<String, Object> tempChest = new java.util.LinkedHashMap<>(Map.of(
+        "id", "minecraft:chest",
+        "PublicBukkitValues", Map.of("tfmccore:tutorial_chest", (byte) 1),
+        "Items", List.of(item)));
+    Path regMcc = directory.resolve("c.1.0.mcc");
+    try (var out = new java.io.DataOutputStream(new GZIPOutputStream(Files.newOutputStream(regMcc)))) {
+      Nbt.write(out, Map.of("block_entities", List.of(tempChest)));
+    }
+    Path regOut = directory.resolve("out/c.1.0.mcc");
+    assertTrue(RegionFiles.sweepExternal(regMcc, regOut, false));
+    assertFalse(RegionFiles.sweepExternal(regOut, directory.resolve("out/c.1.0b.mcc"), false));
+    assertFalse(RegionFiles.sweepExternal(Files.write(directory.resolve("empty.mcc"), new byte[0]), regOut, true));
   }
 
   @Test
@@ -283,6 +348,7 @@ class MapFilesTest {
             learn: Learn to forge
             do: Make a helmet
             search: [armour]
+            warp: smithy
             end: [1, 2.5, 3]
             place: [1.5, 2, 3.5, 90, 0]
             borders: 0 0 0 9 9 9
@@ -308,7 +374,7 @@ class MapFilesTest {
     List<Station> stations = Station.all(config, logger);
     assertEquals(List.of("forging", "plain"), stations.stream().map(Station::id).toList());
     Station forging = stations.getFirst();
-    assertEquals(new Station("forging", "Forging", new Lesson("craft", Material.ANVIL, "Learn to forge", "Make a helmet", List.of("armour"),
+    assertEquals(new Station("forging", "Forging", new Lesson("craft", new Icon("", Material.ANVIL), "Learn to forge", "Make a helmet", List.of("armour"), "smithy",
         List.of(1.0, 2.5, 3.0)), List.of(1.5f, 2f, 3.5f, 90f, 0f), new Box(0, 0, 0, 9, 9, 9),
         List.of(new Box(1, 1, 1, 2, 2, 2)), Map.of("AdvancedCrafting", "2.11.0"),
         Set.of(new StationRepair.Spot(3, 1, 4)), List.of("give %player% iron_ingot 8"), "Buy Iron Smith", "smithing"), forging);

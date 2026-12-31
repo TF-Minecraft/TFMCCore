@@ -14,7 +14,7 @@ import org.bukkit.configuration.ConfigurationSection;
 
 /** The stations by topic, in the order visitors see them: what comes next, and which station a few words mean. */
 final class Course {
-    record Topic(String name, Material icon, List<Station> stations) {}
+    record Topic(String name, Icon icon, List<Station> stations) {}
 
     /** Shorter words only count when they are the same. */
     private static final int PART = 3;
@@ -30,7 +30,7 @@ final class Course {
             List<Station> stations = all.stream().filter(station -> station.lesson().topic().equals(id)).toList();
             ConfigurationSection topic = topics.getConfigurationSection(id);
             if (topic == null || stations.isEmpty()) continue;
-            this.topics.add(new Topic(topic.getString("name", id), Lesson.icon(topic), stations));
+            this.topics.add(new Topic(topic.getString("name", id), Icon.read(topic, Material.BOOK), stations));
             order.addAll(stations);
         }
         for (Station station : all) {
@@ -76,7 +76,8 @@ final class Course {
     List<Station> find(String words) {
         String asked = words.strip();
         for (Station station : all) {
-            if (station.name().equalsIgnoreCase(asked) || station.id().equalsIgnoreCase(asked)) return List.of(station);
+            if (station.name().equalsIgnoreCase(asked) || station.id().equalsIgnoreCase(asked)
+                    || station.lesson().warp().equalsIgnoreCase(asked) && !asked.isEmpty()) return List.of(station);
         }
         List<Station> found = new ArrayList<>();
         int best = 1;
