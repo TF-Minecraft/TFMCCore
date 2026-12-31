@@ -138,6 +138,8 @@ final class CleanCopies {
         SortedMap<String, Long> live = MapData.live(server);
         live.keySet().removeIf(file -> !MapData.allowed(file) || file.startsWith(MapData.DISTANT_VIEW + "/"));
         needSpace(0, spare);
+        int before = current();
+        Version old = before == 0 ? null : version(before);
         Files.createDirectories(folder);
         Path swept = Files.createTempDirectory(folder, "swept-");
         List<Path> created = new ArrayList<>();
@@ -149,14 +151,18 @@ final class CleanCopies {
                 boolean entities = key.startsWith(MapData.ENTITIES);
                 boolean regions = key.startsWith(MapData.REGIONS);
                 if ((entities || regions) && (key.endsWith(".mca") || key.endsWith(".mcc"))) {
-                    Path without = swept.resolve(from.size() + (key.endsWith(".mcc") ? ".mcc" : ".mca"));
-                    created.add(without);
-                    boolean changed = key.endsWith(".mcc")
-                            ? RegionFiles.sweepExternal(source, without, entities)
-                            : entities ? RegionFiles.sweep(source, without) : RegionFiles.sweepTemporaryChests(source, without);
-                    if (changed) {
-                        source = without;
-                        file.setValue(Files.size(without));
+                    // Unchanged terrain regions already match the previous clean copy: skip unpacking them.
+                    boolean unchangedRegion = regions && unchanged(old, key, file.getValue(), source);
+                    if (!unchangedRegion) {
+                        Path without = swept.resolve(from.size() + (key.endsWith(".mcc") ? ".mcc" : ".mca"));
+                        created.add(without);
+                        boolean changed = key.endsWith(".mcc")
+                                ? RegionFiles.sweepExternal(source, without, entities)
+                                : entities ? RegionFiles.sweep(source, without) : RegionFiles.sweepTemporaryChests(source, without);
+                        if (changed) {
+                            source = without;
+                            file.setValue(Files.size(without));
+                        }
                     }
                 }
                 from.put(key, source);
@@ -166,6 +172,11 @@ final class CleanCopies {
             for (Path file : created) Files.deleteIfExists(file);
             Files.deleteIfExists(swept);
         }
+    }
+
+    private static boolean unchanged(Version old, String key, long size, Path source) throws IOException {
+        Entry prev = old == null ? null : old.files().get(key);
+        return prev != null && prev.size() == size && prev.sha256().equals(sha256(source));
     }
 
     /** @param from where each file of the new version is now */

@@ -50,11 +50,12 @@ final class RegionFiles {
             int place = in.readInt();
             if (place == 0) return null;
             long offset = (place >>> 8) * (long) SECTOR;
-            if (skipExternal && (offset < 2L * SECTOR || offset + 5 > in.length())) return null;
+            if (offset < 2L * SECTOR || offset + 5 > in.length()) throw new IOException("chunk " + index + " is damaged");
             in.seek(offset);
             int len = in.readInt();
             byte how = in.readByte();
-            if (skipExternal && ((how & 0x80) != 0 || len < 1 || offset + 4L + len > in.length())) return null;
+            if (skipExternal && (how & 0x80) != 0) return null;
+            if (len < 1 || offset + 4L + len > in.length()) throw new IOException("chunk " + index + " is damaged");
             byte[] packed = new byte[len - 1];
             in.readFully(packed);
             ByteArrayInputStream bytes = new ByteArrayInputStream(packed);
@@ -85,9 +86,9 @@ final class RegionFiles {
                 int place = old.getInt(index * 4);
                 if (place == 0) continue;
                 int start = (place >>> 8) * SECTOR;
-                if (start < 2 * SECTOR || start + 4 > old.capacity()) continue;
+                if (start < 2 * SECTOR || start + 4 > old.capacity()) throw new IOException("chunk " + index + " is damaged");
                 int len = old.getInt(start);
-                if (len < 0 || start + 4 + len > old.capacity()) continue;
+                if (len < 0 || start + 4 + len > old.capacity()) throw new IOException("chunk " + index + " is damaged");
                 chunk = new byte[4 + len];
                 old.get(start, chunk);
             }
