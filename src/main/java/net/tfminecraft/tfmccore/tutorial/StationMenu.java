@@ -16,9 +16,8 @@ import net.tfminecraft.tfmccore.Texts;
 
 /** /tutorial as a window: first the topics and what to try, then the stations of one topic. */
 final class StationMenu extends Window {
-    /** Three by three, below the button that starts. */
-    private static final int[] TOPICS = {12, 13, 14, 21, 22, 23, 30, 31, 32};
-    private static final int START = 4, TRY = 36, RETURN = 45, SPAWN = 49, EMPTY = 53, ROW = 9;
+    /** The start, the topics, what to try, and what visitors carry: a row each, with lines in between. */
+    private static final int ROW = 9, START = 4, TOPICS = ROW, TRY = 3 * ROW, RETURN = 45, STORAGE = 47, SPAWN = 49, CHEST = 51, EMPTY = 53;
 
     private final CityMenu city;
     private final Map<Integer, Consumer<Player>> actions = new HashMap<>(), undo = new HashMap<>();
@@ -30,35 +29,43 @@ final class StationMenu extends Window {
         List<String> visited = city.visits().of(player);
         Station resume = city.course().resume(visited);
         if (resume != null) {
-            add(START, Material.COMPASS, visited.isEmpty() ? Texts.item("tutorial.window-start")
+            add(START, city.icon("start", Material.COMPASS), visited.isEmpty() ? Texts.item("tutorial.window-start")
                     : Texts.item("tutorial.window-continue", "station", resume.name()),
                     Texts.lore(visited.isEmpty() ? "tutorial.window-start-info" : "tutorial.window-continue-info"), closing(who -> city.go(who, resume)));
         }
         List<Course.Topic> topics = city.course().topics();
-        for (int i = 0; i < Math.min(topics.size(), TOPICS.length); i++) {
+        int shown = Math.min(topics.size(), ROW);
+        for (int i = 0; i < shown; i++) {
             Course.Topic topic = topics.get(i);
             List<Component> lore = new ArrayList<>();
             for (Station station : topic.stations()) {
                 lore.add(Texts.item(visited.contains(station.id()) ? "tutorial.window-seen" : "tutorial.window-new", "station", station.name()));
             }
             lore.add(Texts.item("tutorial.window-open"));
-            add(TOPICS[i], topic.icon(), Texts.item("tutorial.window-name", "name", topic.name()), lore,
+            add(TOPICS + (ROW - shown) / 2 + i, topic.icon(), Texts.item("tutorial.window-name", "name", topic.name()), lore,
                     who -> who.openInventory(new StationMenu(city, who, topic).getInventory()));
         }
         List<Shortcut> shortcuts = city.shortcuts();
-        for (int i = 0; i < Math.min(shortcuts.size(), ROW); i++) {
+        int offered = Math.min(shortcuts.size(), ROW), first = TRY + (ROW - offered) / 2;
+        for (int i = 0; i < offered; i++) {
             Shortcut shortcut = shortcuts.get(i);
             Component name = Texts.item("tutorial.window-try", "name", shortcut.name());
-            if (shortcut.page().isEmpty()) offer(TRY + i, shortcut, name, closing(who -> city.use(who, shortcut)));
-            else offer(TRY + i, shortcut, name, who -> who.openInventory(new StationMenu(city, who, shortcut).getInventory()));
+            if (shortcut.page().isEmpty()) offer(first + i, shortcut, name, closing(who -> city.use(who, shortcut)));
+            else offer(first + i, shortcut, name, who -> who.openInventory(new StationMenu(city, who, shortcut).getInventory()));
         }
-        add(RETURN, Material.SOUL_LANTERN, Texts.item("tutorial.window-return"), Texts.lore("tutorial.window-return-info"), closing(city::giveBack));
+        line(2 * ROW, 3 * ROW);
+        line(4 * ROW, 5 * ROW);
+        add(RETURN, city.icon("return", Material.SOUL_LANTERN), Texts.item("tutorial.window-return"), Texts.lore("tutorial.window-return-info"), closing(city::giveBack));
         for (Station station : city.course().all()) {
             if (station.id().equals(CityMenu.SPAWN))
-                add(SPAWN, Material.FILLED_MAP, Texts.item("tutorial.window-spawn"), Texts.lore("tutorial.window-spawn-info"),
+                add(SPAWN, city.icon("spawn", Material.FILLED_MAP), Texts.item("tutorial.window-spawn"), Texts.lore("tutorial.window-spawn-info"),
                         closing(who -> city.go(who, station)));
         }
-        add(EMPTY, Material.LAVA_BUCKET, Texts.item("tutorial.window-empty"), Texts.lore("tutorial.window-empty-info"), closing(who -> city.empty(who, false)));
+        add(STORAGE, city.icon("storage", Material.ENDER_CHEST), Texts.item("tutorial.window-storage"), Texts.lore("tutorial.window-storage-info"),
+                city.storage()::open);
+        add(CHEST, city.icon("chest", Material.CHEST), Texts.item("tutorial.window-chest"), Texts.lore("tutorial.window-chest-info"),
+                closing(city.storage()::giveChest));
+        add(EMPTY, city.icon("empty", Material.LAVA_BUCKET), Texts.item("tutorial.window-empty"), Texts.lore("tutorial.window-empty-info"), closing(who -> city.empty(who, false)));
     }
 
     /** The stations of one topic. */
@@ -75,7 +82,7 @@ final class StationMenu extends Window {
             lore.add(Texts.item("tutorial.menu-go"));
             add(first + i, station.lesson().icon(), Texts.item("tutorial.window-name", "name", station.name()), lore, closing(who -> city.go(who, station)));
         }
-        add(size(topic) - ROW / 2 - 1, Material.ARROW, Texts.item("tutorial.window-back"), null, city::open);
+        add(size(topic) - ROW / 2 - 1, city.icon("back", Material.ARROW), Texts.item("tutorial.window-back"), null, city::open);
     }
 
     /** What is behind a shortcut. A click leads back to the topics, so the next choice is one click away. */
@@ -91,7 +98,7 @@ final class StationMenu extends Window {
                 city.open(who);
             });
         }
-        add(3 * ROW - ROW / 2 - 1, Material.ARROW, Texts.item("tutorial.window-back"), null, city::open);
+        add(3 * ROW - ROW / 2 - 1, city.icon("back", Material.ARROW), Texts.item("tutorial.window-back"), null, city::open);
     }
 
     private void offer(int slot, Shortcut shortcut, Component name, Consumer<Player> action) {
@@ -117,8 +124,8 @@ final class StationMenu extends Window {
         };
     }
 
-    private void add(int slot, Material icon, Component name, List<Component> lore, Consumer<Player> action) {
-        button(slot, icon, name, lore);
+    private void add(int slot, Icon icon, Component name, List<Component> lore, Consumer<Player> action) {
+        button(slot, icon.stack(), name, lore, null);
         actions.put(slot, action);
     }
 

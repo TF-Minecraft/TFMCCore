@@ -143,6 +143,15 @@ final class Kits implements Listener {
         return item == null || item.isEmpty() ? null : item.getPersistentDataContainer().get(LENT, PersistentDataType.STRING);
     }
 
+    /** Whether any of it was lent, also something inside a box or bundle. */
+    static boolean holdsLent(ItemStack item) {
+        return strip(item, lent -> true) != item;
+    }
+
+    static void takeLent(Inventory inventory) {
+        strip(inventory, lent -> true);
+    }
+
     /** Call this a few times per second: lent items outside their station disappear. */
     void look() {
         for (Player player : plugin.getServer().getOnlinePlayers()) {

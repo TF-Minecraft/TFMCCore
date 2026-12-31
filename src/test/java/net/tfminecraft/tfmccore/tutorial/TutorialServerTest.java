@@ -276,6 +276,8 @@ class TutorialServerTest {
     verify(manager).registerEvents(on, plugin);
     verify(manager).registerEvents(any(Kits.class), eq(plugin));
     verify(manager).registerEvents(any(Signs.class), eq(plugin));
+    verify(manager).registerEvents(any(Storage.class), eq(plugin));
+    verify(manager).registerEvents(any(Warps.class), eq(plugin));
     verify(manager).registerEvents(any(Window.Clicks.class), eq(plugin));
     verify(manager).registerEvents(any(Arrivals.class), eq(plugin));
     verify(manager).registerEvents(any(WallMap.class), eq(plugin));

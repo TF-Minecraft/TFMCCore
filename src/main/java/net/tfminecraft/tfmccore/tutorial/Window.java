@@ -32,6 +32,15 @@ abstract class Window implements InventoryHolder {
         button(slot, ItemStack.of(icon), title, lore, null);
     }
 
+    /** Panes without a name in these slots, to keep one kind of buttons apart from the next. */
+    final void line(int from, int to) {
+        for (int slot = from; slot < to; slot++) {
+            ItemStack pane = ItemStack.of(Material.GRAY_STAINED_GLASS_PANE);
+            pane.editMeta(meta -> meta.setHideTooltip(true));
+            inventory.setItem(slot, pane);
+        }
+    }
+
     final void button(int slot, ItemStack button, Component title, List<Component> lore, Boolean glint) {
         button.editMeta(meta -> {
             meta.displayName(title);

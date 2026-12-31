@@ -7,6 +7,7 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -20,7 +21,9 @@ import java.util.concurrent.locks.LockSupport;
 import java.util.function.IntConsumer;
 import java.util.logging.Level;
 
+import org.bukkit.Material;
 import org.bukkit.command.CommandSender;
+import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
@@ -42,6 +45,8 @@ public final class TutorialServer implements Listener {
     private static final long SPARE = 5L << 30;
     private static final long LOOK_TICKS = 100;
     private static final long KIT_TICKS = 10;
+    /** So often it is worked out who looks at the lines at the end of a station. */
+    private static final long AIM_TICKS = 2;
     /** After choosing a character, so the other lines of a join come first. */
     private static final long WELCOME_TICKS = 40;
 
@@ -63,6 +68,7 @@ public final class TutorialServer implements Listener {
     private CityMenu menu;
     private Visits visits;
     private Signs signs;
+    private Storage storage;
     private WallMap wall;
     private Training training;
     private boolean choosesCharacter;
@@ -136,6 +142,8 @@ public final class TutorialServer implements Listener {
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
         plugin.getServer().getPluginManager().registerEvents(kits, plugin);
         plugin.getServer().getPluginManager().registerEvents(signs, plugin);
+        plugin.getServer().getPluginManager().registerEvents(storage, plugin);
+        plugin.getServer().getPluginManager().registerEvents(new Warps(menu), plugin);
         plugin.getServer().getPluginManager().registerEvents(new Window.Clicks(), plugin);
         // Installed, not enabled: the server enables RPCharacters after this plugin
         choosesCharacter = plugin.getServer().getPluginManager().getPlugin("RPCharacters") != null;
@@ -149,6 +157,7 @@ public final class TutorialServer implements Listener {
 
     public void close() {
         Window.closeAll(plugin.getServer());
+        if (storage != null) storage.close();
         if (signs != null) signs.close();
         if (training != null) training.close();
     }
@@ -162,9 +171,10 @@ public final class TutorialServer implements Listener {
         visits = new Visits(all);
         kits = new Kits(plugin, all, visits);
         Lobby lobby = new Lobby(plugin, config.getString("lobby", "lobby"));
+        storage = new Storage(plugin);
         menu = new CityMenu(plugin, new Course(config.getConfigurationSection("topics"), all, plugin.getLogger()),
-                Shortcut.all(config.getConfigurationSection("try")), kits, visits, lobby);
-        signs = new Signs(menu);
+                Shortcut.all(config.getConfigurationSection("try")), icons(config.getConfigurationSection("buttons")), kits, visits, storage, lobby);
+        signs = new Signs(plugin, menu);
         if (config.isConfigurationSection("wall-map")) wall = new WallMap(config.getConfigurationSection("wall-map"), all, menu::go);
         stations = new StationKeeper(plugin, safe ? all : List.of(),
                 new StationRepair(plugin, copies, worker, main), new Culprits(plugin.getServer()), worker, main, clock,
@@ -178,6 +188,17 @@ public final class TutorialServer implements Listener {
             if (wall != null) wall.look(plugin.getServer().getWorld(MapData.WORLD));
         }, LOOK_TICKS, LOOK_TICKS);
         plugin.getServer().getScheduler().runTaskTimer(plugin, kits::look, KIT_TICKS, KIT_TICKS);
+        plugin.getServer().getScheduler().runTaskTimer(plugin, () -> signs.follow(plugin.getServer().getOnlinePlayers()), AIM_TICKS, AIM_TICKS);
+    }
+
+    /** What the buttons that are always there look like; may be null. */
+    private static Map<String, Icon> icons(ConfigurationSection buttons) {
+        Map<String, Icon> icons = new HashMap<>();
+        if (buttons != null) for (String name : buttons.getKeys(false)) {
+            ConfigurationSection button = buttons.getConfigurationSection(name);
+            if (button != null) icons.put(name, Icon.read(button, Material.STONE_BUTTON));
+        }
+        return icons;
     }
 
     @EventHandler

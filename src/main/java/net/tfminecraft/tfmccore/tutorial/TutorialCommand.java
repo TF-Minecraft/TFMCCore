@@ -50,6 +50,8 @@ final class TutorialCommand {
                 .then(forPlayers("return").executes(does(sender -> tutorial.menu().giveBack((Player) sender))))
                 .then(forPlayers("empty").executes(does(sender -> tutorial.menu().empty((Player) sender, false)))
                         .then(Commands.literal("confirm").executes(does(sender -> tutorial.menu().empty((Player) sender, true)))))
+                .then(forPlayers("storage").executes(does(sender -> tutorial.menu().storage().open((Player) sender))))
+                .then(forPlayers("chest").executes(does(sender -> tutorial.menu().storage().giveChest((Player) sender))))
                 .then(literal("status", STATUS).executes(does(tutorial::status)))
                 .then(literal("edit", EDIT).requires(source -> source.getSender() instanceof Player && may(source, EDIT))
                         .executes(does(sender -> tutorial.edit((Player) sender))))

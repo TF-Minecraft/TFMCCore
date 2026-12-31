@@ -122,6 +122,7 @@ final class CleanCopies {
 
     /**
      * Makes the live map a new version and uses it. Only safe while no world and no plugin has the files open.
+     * What lies on the ground stays out of it, or every reset would put it back.
      *
      * @return the new version, or the old one when nothing differs
      */
@@ -135,7 +136,36 @@ final class CleanCopies {
         }
         SortedMap<String, Long> live = MapData.live(server);
         live.keySet().removeIf(file -> !MapData.allowed(file) || file.startsWith(MapData.DISTANT_VIEW + "/"));
-        Map<String, String> hashes = hashes(live.keySet(), server::resolve);
+        needSpace(0, spare);
+        Path swept = folder.resolve("swept");
+        SortedMap<String, Path> from = new TreeMap<>();
+        try {
+            for (Map.Entry<String, Long> file : live.entrySet()) {
+                Path source = server.resolve(file.getKey());
+                if (file.getKey().startsWith(MapData.ENTITIES)) {
+                    Path without = swept.resolve(from.size() + ".mca");
+                    if (RegionFiles.sweep(source, without)) {
+                        source = without;
+                        file.setValue(Files.size(without));
+                    }
+                }
+                from.put(file.getKey(), source);
+            }
+            return save(from, live, worldId, by, at, spare);
+        } finally {
+            if (Files.exists(swept)) {
+                try (var files = Files.list(swept)) {
+                    for (Path file : files.toList()) Files.delete(file);
+                }
+                Files.delete(swept);
+            }
+        }
+    }
+
+    /** @param from where each file of the new version is now */
+    private Version save(SortedMap<String, Path> from, SortedMap<String, Long> live, String worldId, String by, String at, long spare)
+            throws IOException {
+        Map<String, String> hashes = hashes(live.keySet(), from::get);
         SortedMap<String, Entry> files = new TreeMap<>();
         live.forEach((file, size) -> files.put(file, new Entry(size, hashes.get(file))));
 
@@ -148,7 +178,7 @@ final class CleanCopies {
         needSpace(needed, spare);
         for (var file : files.entrySet()) {
             Path object = object(file.getValue().sha256());
-            if (!Files.exists(object)) copy(server.resolve(file.getKey()), object, file.getValue().sha256());
+            if (!Files.exists(object)) copy(from.get(file.getKey()), object, file.getValue().sha256());
         }
         for (Entry entry : files.values()) syncFolder(object(entry.sha256()).getParent());
         syncFolder(folder.resolve("objects"));

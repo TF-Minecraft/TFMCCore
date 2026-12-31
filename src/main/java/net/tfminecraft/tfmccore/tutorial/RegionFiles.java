@@ -11,7 +11,10 @@ import java.io.RandomAccessFile;
 import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.zip.DeflaterOutputStream;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.InflaterInputStream;
@@ -24,6 +27,7 @@ final class RegionFiles {
     private static final int SECTOR = 4096;
     private static final int CHUNKS = 1024;
     private static final byte DEFLATE = 2;
+    private static final Set<Object> ON_THE_GROUND = Set.of("minecraft:item", "minecraft:experience_orb");
 
     private RegionFiles() {}
 
@@ -83,6 +87,28 @@ final class RegionFiles {
             out.write(old.array(), SECTOR, SECTOR); // when each chunk was saved
             body.writeTo(out);
         }
+    }
+
+    /**
+     * Writes a file with entities again without the items and experience that lie on the ground.
+     *
+     * @return whether there was any; without it nothing is written
+     */
+    static boolean sweep(Path from, Path to) throws IOException {
+        Map<Integer, Map<String, Object>> swept = new HashMap<>();
+        if (Files.size(from) < 2 * SECTOR) return false; // the server makes empty ones
+        for (int index = 0; index < CHUNKS; index++) {
+            Map<String, Object> chunk = chunk(from, index);
+            List<Map<String, Object>> all = chunk == null ? List.of() : Nbt.maps(chunk.get("Entities"));
+            List<Map<String, Object>> kept = all.stream().filter(entity -> !ON_THE_GROUND.contains(entity.get("id"))).toList();
+            if (kept.size() == all.size()) continue;
+            chunk.put("Entities", kept);
+            swept.put(index, chunk);
+        }
+        if (swept.isEmpty()) return false;
+        Files.createDirectories(to.getParent());
+        replace(from, to, swept);
+        return true;
     }
 
     private static byte[] pack(Map<String, Object> chunk) throws IOException {

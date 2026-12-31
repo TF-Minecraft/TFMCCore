@@ -12,20 +12,16 @@ import org.bukkit.configuration.ConfigurationSection;
  * @param learn what it teaches, one line
  * @param make what visitors do or make there, one line
  * @param search more words to find it by
+ * @param warp its name for /warp, may be empty
  * @param end x, y and z of the lines to click at its last step; empty for none
  */
-record Lesson(String topic, Material icon, String learn, String make, List<String> search, List<Double> end) {
-    static final Lesson NONE = new Lesson("", Material.BOOK, "", "", List.of(), List.of());
+record Lesson(String topic, Icon icon, String learn, String make, List<String> search, String warp, List<Double> end) {
+    static final Lesson NONE = new Lesson("", new Icon("", Material.BOOK), "", "", List.of(), "", List.of());
 
     static Lesson read(ConfigurationSection config) {
         List<Double> end = config.getDoubleList("end");
         if (!end.isEmpty() && end.size() != 3) throw new IllegalArgumentException("end needs x, y and z");
-        return new Lesson(config.getString("topic", ""), icon(config), config.getString("learn", ""), config.getString("do", ""),
-                config.getStringList("search"), end);
-    }
-
-    static Material icon(ConfigurationSection config) {
-        Material icon = Material.matchMaterial(config.getString("icon", ""));
-        return icon == null ? Material.BOOK : icon;
+        return new Lesson(config.getString("topic", ""), Icon.read(config, Material.BOOK), config.getString("learn", ""),
+                config.getString("do", ""), config.getStringList("search"), config.getString("warp", ""), end);
     }
 }

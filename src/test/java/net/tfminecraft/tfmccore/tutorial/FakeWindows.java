@@ -3,6 +3,7 @@ package net.tfminecraft.tfmccore.tutorial;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.TreeMap;
 import java.util.function.Consumer;
@@ -25,6 +26,8 @@ final class FakeWindows implements AutoCloseable {
   /** What each button says: its name, then the lines below it. */
   final TreeMap<Integer, String> buttons = new TreeMap<>();
   String title;
+  /** The kinds of items that were made for buttons. */
+  final List<Material> made = new ArrayList<>();
   private final Player player;
   private final MockedStatic<ItemStack> items = mockStatic(ItemStack.class);
   private Inventory open = mock(Inventory.class);
@@ -32,6 +35,7 @@ final class FakeWindows implements AutoCloseable {
   FakeWindows(Server server, Player player) {
     this.player = player;
     items.when(() -> ItemStack.of(any(Material.class))).thenAnswer(call -> {
+      made.add(call.getArgument(0));
       ItemStack item = mock(ItemStack.class);
       ItemMeta meta = mock(ItemMeta.class);
       when(item.editMeta(any())).thenAnswer(edit -> {
@@ -47,6 +51,7 @@ final class FakeWindows implements AutoCloseable {
       buttons.clear();
       title = plain(call.getArgument(2));
       doAnswer(set -> {
+        if (mockingDetails(set.<ItemStack>getArgument(1).getItemMeta()).getInvocations().stream().anyMatch(one -> one.getMethod().getName().equals("setHideTooltip"))) return null; // a line
         ItemMeta meta = set.<ItemStack>getArgument(1).getItemMeta();
         buttons.put(set.getArgument(0), mockingDetails(meta).getInvocations().stream()
             .filter(one -> one.getMethod().getName().matches("displayName|lore") && one.getArguments().length == 1 && one.getArgument(0) != null)

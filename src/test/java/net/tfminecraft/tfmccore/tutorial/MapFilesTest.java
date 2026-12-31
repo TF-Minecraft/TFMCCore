@@ -98,6 +98,23 @@ class MapFilesTest {
   }
 
   @Test
+  void whatLiesOnTheGroundIsSweptOutAndTheRestStays() throws IOException {
+    Map<String, Object> frame = Map.of("id", "minecraft:item_frame"), sign = Map.of("id", "minecraft:item"), experience = Map.of("id", "minecraft:experience_orb");
+    Path file = region(Map.of(0, Map.of("Entities", List.of(frame, sign)), 3, Map.of("Entities", List.of(experience), "a", "x"),
+        7, Map.of("Entities", List.of(frame)), 9, Map.of("a", "no entities")));
+    Path swept = directory.resolve("new/swept.mca");
+    assertTrue(RegionFiles.sweep(file, swept));
+    assertEquals(Map.of("Entities", List.of(frame)), RegionFiles.chunk(swept, 0));
+    assertEquals(Map.of("Entities", List.of(), "a", "x"), RegionFiles.chunk(swept, 3));
+    assertEquals(Map.of("Entities", List.of(frame)), RegionFiles.chunk(swept, 7));
+    assertEquals(Map.of("a", "no entities"), RegionFiles.chunk(swept, 9));
+    Path again = directory.resolve("again.mca");
+    assertFalse(RegionFiles.sweep(swept, again));
+    assertFalse(RegionFiles.sweep(Files.write(directory.resolve("none.mca"), new byte[0]), again));
+    assertFalse(Files.exists(again));
+  }
+
+  @Test
   void chunksPackedTheOlderWayAreReadAndUnknownOnesRefused() throws IOException {
     ByteArrayOutputStream packed = new ByteArrayOutputStream();
     try (var out = new GZIPOutputStream(packed)) {
@@ -283,6 +300,7 @@ class MapFilesTest {
             learn: Learn to forge
             do: Make a helmet
             search: [armour]
+            warp: smithy
             end: [1, 2.5, 3]
             place: [1.5, 2, 3.5, 90, 0]
             borders: 0 0 0 9 9 9
@@ -308,7 +326,7 @@ class MapFilesTest {
     List<Station> stations = Station.all(config, logger);
     assertEquals(List.of("forging", "plain"), stations.stream().map(Station::id).toList());
     Station forging = stations.getFirst();
-    assertEquals(new Station("forging", "Forging", new Lesson("craft", Material.ANVIL, "Learn to forge", "Make a helmet", List.of("armour"),
+    assertEquals(new Station("forging", "Forging", new Lesson("craft", new Icon("", Material.ANVIL), "Learn to forge", "Make a helmet", List.of("armour"), "smithy",
         List.of(1.0, 2.5, 3.0)), List.of(1.5f, 2f, 3.5f, 90f, 0f), new Box(0, 0, 0, 9, 9, 9),
         List.of(new Box(1, 1, 1, 2, 2, 2)), Map.of("AdvancedCrafting", "2.11.0"),
         Set.of(new StationRepair.Spot(3, 1, 4)), List.of("give %player% iron_ingot 8"), "Buy Iron Smith", "smithing"), forging);

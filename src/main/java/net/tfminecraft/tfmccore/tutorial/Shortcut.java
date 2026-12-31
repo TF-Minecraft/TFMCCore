@@ -16,7 +16,7 @@ import org.bukkit.configuration.ConfigurationSection;
  * @param undo the same for a right-click, may be empty
  * @param page more of them behind this one, instead of all that
  */
-record Shortcut(String name, Material icon, String about, String go, List<Float> place, String run, String undo, List<Shortcut> page) {
+record Shortcut(String name, Icon icon, String about, String go, List<Float> place, String run, String undo, List<Shortcut> page) {
 
     /** @param config a name for each; may be null */
     static List<Shortcut> all(ConfigurationSection config) {
@@ -26,7 +26,7 @@ record Shortcut(String name, Material icon, String about, String go, List<Float>
             ConfigurationSection one = config.getConfigurationSection(id);
             if (one == null) continue;
             List<Float> place = one.getFloatList("place");
-            all.add(new Shortcut(one.getString("name", id), Lesson.icon(one), one.getString("about", ""), one.getString("go", ""),
+            all.add(new Shortcut(one.getString("name", id), Icon.read(one, Material.BOOK), one.getString("about", ""), one.getString("go", ""),
                     place.size() == 5 ? place : List.of(), one.getString("run", ""), one.getString("undo", ""),
                     all(one.getConfigurationSection("page"))));
         }

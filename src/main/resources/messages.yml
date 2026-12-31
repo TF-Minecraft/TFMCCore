@@ -412,6 +412,40 @@ tutorial:
   window-back:
     type: info
     text: "<hint>Back to all topics"
+  # What visitors keep. The storage stays through the daily reset, the chest does not.
+  window-storage:
+    type: info
+    text: "<accent>Your storage"
+  window-storage-info:
+    type: info
+    text: "<val>54</val> places of your own\nWhat you put in stays, also after the daily reset"
+  window-chest:
+    type: info
+    text: "<accent>A chest for today"
+  window-chest-info:
+    type: info
+    text: "Put it up anywhere, in a station too\n<warning>Gone with everything in it at the daily reset, <val>08:00</val> UTC"
+  storage-title:
+    type: info
+    text: "<text>Your storage"
+  storage-lent:
+    type: error
+    text: "This was lent to you and stays at its station."
+  storage-broken:
+    type: error
+    text: "Your storage can't be opened right now. Please tell a helper."
+  chest-name:
+    type: info
+    text: "<accent>Chest for today"
+  chest-info:
+    type: info
+    text: "<text>Put it up anywhere. A station that repairs itself leaves it alone\n<warning>Gone with everything in it at the daily reset, <val>08:00</val> UTC"
+  chest-given:
+    type: success
+    text: "Here is a chest. It is gone with everything in it at the daily reset."
+  chest-carried:
+    type: info
+    text: "You still have a chest in your bags. Put that one up first."
   window-return:
     type: info
     text: "<accent>Hand back what was lent to you"
@@ -429,7 +463,7 @@ tutorial:
     text: "<error>Empty my bags"
   window-empty-info:
     type: info
-    text: "You are asked again before anything is lost"
+    text: "Your storage keeps what is in it\nYou are asked again before anything is lost"
   # The same list for the console.
   menu:
     type: list

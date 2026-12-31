@@ -555,6 +555,22 @@ class DailyResetTest {
   }
 
   @Test
+  void whatLaysOnTheGroundAtASaveNeverComesBack() throws IOException {
+    java.nio.file.Path file = tutorial.server.resolve("TFMC_S2/entities/r.0.0.mca");
+    Files.createDirectories(file.getParent());
+    java.util.Map<String, Object> frame = java.util.Map.of("id", "minecraft:item_frame"), sign = java.util.Map.of("id", "minecraft:item");
+    RegionFiles.replace(null, file, java.util.Map.of(5, java.util.Map.of("Entities", java.util.List.of(frame, sign))));
+    tutorial.write("TFMC_S2/entities/r.0.1.mca", "");
+    tutorial.reset().copies.request(new CleanCopies.Request("save", 1, "Builder", "2026-12-28T10:00:00"));
+    DailyReset.Report report = run();
+    assertNull(report.problem());
+    assertEquals(2, report.version());
+    assertEquals(java.util.Map.of("Entities", java.util.List.of(frame)), RegionFiles.chunk(file, 5));
+    assertEquals("", tutorial.read("TFMC_S2/entities/r.0.1.mca"));
+    assertFalse(Files.exists(tutorial.server.resolve("tutorial-reset/swept")));
+  }
+
+  @Test
   void savingAnUnchangedMapKeepsTheVersion() throws IOException {
     tutorial.reset().copies.request(new CleanCopies.Request("save", 1, "Builder", "2026-12-28T10:00:00"));
     assertEquals(1, run().version());
