@@ -11,7 +11,7 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.block.Block;
-import org.bukkit.block.Container;
+import org.bukkit.block.Chest;
 import org.bukkit.block.TileState;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Cancellable;
@@ -218,13 +218,13 @@ final class Storage implements Listener {
         placedChests.remove(event.getBlock().getLocation());
     }
 
-    /** Removes all placed temporary chests (and their contents) before a planned clean-copy save. */
+    /** Removes all placed temporary chests (and only their own half's contents) before a planned clean-copy save. */
     void removeTemporaryChests() {
         for (Location loc : List.copyOf(placedChests)) {
             Block block = loc.getBlock();
-            if (block.getState() instanceof TileState tile && tile.getPersistentDataContainer().has(CHEST)) {
-                if (tile instanceof Container container) container.getInventory().clear();
-                block.setType(Material.AIR, false);
+            if (block.getState() instanceof Chest chest && chest.getPersistentDataContainer().has(CHEST)) {
+                chest.getBlockInventory().clear();
+                block.setType(Material.AIR, true);
             }
         }
         placedChests.clear();

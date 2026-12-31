@@ -300,7 +300,7 @@ class StorageTest {
     when(block.getState()).thenReturn(chest);
     when(chest.getPersistentDataContainer()).thenReturn(tileData);
     when(tileData.has(any())).thenReturn(true);
-    when(chest.getInventory()).thenReturn(chestInv);
+    when(chest.getBlockInventory()).thenReturn(chestInv);
 
     storage.onPlace(place);
     verify(tileData).set(any(), any(), eq(true));
@@ -308,14 +308,14 @@ class StorageTest {
 
     storage.removeTemporaryChests();
     verify(chestInv).clear();
-    verify(block).setType(Material.AIR, false);
+    verify(block).setType(Material.AIR, true);
 
     storage.onPlace(place);
     var brk = mock(org.bukkit.event.block.BlockBreakEvent.class);
     when(brk.getBlock()).thenReturn(block);
     storage.onBreak(brk);
     storage.removeTemporaryChests();
-    verify(block, times(1)).setType(Material.AIR, false);
+    verify(block, times(1)).setType(Material.AIR, true);
   }
 
   @Test

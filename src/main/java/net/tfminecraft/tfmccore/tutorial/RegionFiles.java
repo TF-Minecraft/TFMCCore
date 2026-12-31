@@ -7,6 +7,7 @@ import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.io.RandomAccessFile;
 import java.nio.ByteBuffer;
 import java.nio.file.Files;
@@ -17,6 +18,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.zip.DeflaterOutputStream;
 import java.util.zip.GZIPInputStream;
+import java.util.zip.GZIPOutputStream;
 import java.util.zip.InflaterInputStream;
 
 /**
@@ -146,7 +148,9 @@ final class RegionFiles {
     static boolean sweepExternal(Path from, Path to, boolean entities) throws IOException {
         byte[] raw = Files.readAllBytes(from);
         if (raw.length == 0) return false;
-        Map<String, Object> chunk = readExternal(raw);
+        boolean gzip = raw.length >= 2 && raw[0] == (byte) 0x1f && raw[1] == (byte) 0x8b;
+        InputStream in = gzip ? new GZIPInputStream(new ByteArrayInputStream(raw)) : new InflaterInputStream(new ByteArrayInputStream(raw));
+        Map<String, Object> chunk = Nbt.read(new DataInputStream(new BufferedInputStream(in)));
         boolean changed;
         if (entities) {
             List<Map<String, Object>> all = Nbt.maps(chunk.get("Entities"));
@@ -158,17 +162,11 @@ final class RegionFiles {
         }
         if (!changed) return false;
         Files.createDirectories(to.getParent());
-        try (DataOutputStream out = new DataOutputStream(new DeflaterOutputStream(Files.newOutputStream(to)))) {
+        OutputStream compressed = gzip ? new GZIPOutputStream(Files.newOutputStream(to)) : new DeflaterOutputStream(Files.newOutputStream(to));
+        try (DataOutputStream out = new DataOutputStream(compressed)) {
             Nbt.write(out, chunk);
         }
         return true;
-    }
-
-    private static Map<String, Object> readExternal(byte[] raw) throws IOException {
-        // GZIP magic 1f 8b; otherwise standard zlib DEFLATE (used by Minecraft for external .mcc chunks)
-        boolean gzip = raw.length >= 2 && raw[0] == (byte) 0x1f && raw[1] == (byte) 0x8b;
-        InputStream in = gzip ? new GZIPInputStream(new ByteArrayInputStream(raw)) : new InflaterInputStream(new ByteArrayInputStream(raw));
-        return Nbt.read(new DataInputStream(new BufferedInputStream(in)));
     }
 
     private static boolean stripTempChests(Map<String, Object> chunk) {
