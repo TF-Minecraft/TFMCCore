@@ -146,11 +146,13 @@ final class CleanCopies {
             for (Map.Entry<String, Long> file : live.entrySet()) {
                 Path source = server.resolve(file.getKey());
                 String key = file.getKey();
-                if (key.endsWith(".mca") && (key.startsWith(MapData.ENTITIES) || key.startsWith(MapData.REGIONS))) {
-                    Path without = swept.resolve(from.size() + ".mca");
-                    boolean changed = key.startsWith(MapData.ENTITIES)
-                            ? RegionFiles.sweep(source, without)
-                            : RegionFiles.sweepTemporaryChests(source, without);
+                boolean entities = key.startsWith(MapData.ENTITIES);
+                boolean regions = key.startsWith(MapData.REGIONS);
+                if ((entities || regions) && (key.endsWith(".mca") || key.endsWith(".mcc"))) {
+                    Path without = swept.resolve(from.size() + (key.endsWith(".mcc") ? ".mcc" : ".mca"));
+                    boolean changed = key.endsWith(".mcc")
+                            ? RegionFiles.sweepExternal(source, without, entities)
+                            : entities ? RegionFiles.sweep(source, without) : RegionFiles.sweepTemporaryChests(source, without);
                     if (changed) {
                         created.add(without);
                         source = without;

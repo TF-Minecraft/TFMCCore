@@ -288,16 +288,73 @@ class StorageTest {
   void placingATemporaryChestMarksItsBlockEntity() {
     var place = mock(org.bukkit.event.block.BlockPlaceEvent.class);
     var block = mock(org.bukkit.block.Block.class);
-    var tile = mock(org.bukkit.block.TileState.class);
+    var chest = mock(org.bukkit.block.Chest.class);
+    var chestInv = mock(Inventory.class);
+    var loc = mock(org.bukkit.Location.class);
     var tileData = mock(PersistentDataContainer.class);
     when(place.getItemInHand()).thenReturn(own);
     when(own.getPersistentDataContainer().has(any())).thenReturn(true);
     when(place.getBlockPlaced()).thenReturn(block);
-    when(block.getState()).thenReturn(tile);
-    when(tile.getPersistentDataContainer()).thenReturn(tileData);
+    when(block.getLocation()).thenReturn(loc);
+    when(loc.getBlock()).thenReturn(block);
+    when(block.getState()).thenReturn(chest);
+    when(chest.getPersistentDataContainer()).thenReturn(tileData);
+    when(tileData.has(any())).thenReturn(true);
+    when(chest.getInventory()).thenReturn(chestInv);
 
     storage.onPlace(place);
     verify(tileData).set(any(), any(), eq(true));
-    verify(tile).update(false, false);
+    verify(chest).update(false, false);
+
+    storage.removeTemporaryChests();
+    verify(chestInv).clear();
+    verify(block).setType(Material.AIR, false);
+
+    storage.onPlace(place);
+    var brk = mock(org.bukkit.event.block.BlockBreakEvent.class);
+    when(brk.getBlock()).thenReturn(block);
+    storage.onBreak(brk);
+    storage.removeTemporaryChests();
+    verify(block, times(1)).setType(Material.AIR, false);
+  }
+
+  @Test
+  void cursorDepositAndDragPersistSynchronouslyBeforeNextTick() {
+    storage.open(player);
+    ItemStack cursor = item(null);
+    when(cursor.isEmpty()).thenReturn(false);
+    when(cursor.getAmount()).thenReturn(2);
+    when(cursor.clone()).thenReturn(cursor);
+    ItemStack existing = item(null);
+    when(existing.isEmpty()).thenReturn(false);
+    when(existing.getAmount()).thenReturn(1);
+    when(existing.getMaxStackSize()).thenReturn(64);
+    when(existing.clone()).thenReturn(existing);
+
+    for (var action : List.of(
+        org.bukkit.event.inventory.InventoryAction.PLACE_ALL,
+        org.bukkit.event.inventory.InventoryAction.PLACE_ONE,
+        org.bukkit.event.inventory.InventoryAction.PLACE_SOME,
+        org.bukkit.event.inventory.InventoryAction.SWAP_WITH_CURSOR)) {
+      slots[2] = action == org.bukkit.event.inventory.InventoryAction.PLACE_ALL ? null : existing;
+      InventoryClickEvent click = mock(InventoryClickEvent.class);
+      when(click.getInventory()).thenReturn(open);
+      when(click.getWhoClicked()).thenReturn(player);
+      when(click.getRawSlot()).thenReturn(2);
+      when(click.getClick()).thenReturn(ClickType.LEFT);
+      when(click.getAction()).thenReturn(action);
+      when(click.getCursor()).thenReturn(cursor);
+      storage.onClick(click);
+      assertNotNull(kept());
+    }
+
+    InventoryDragEvent drag = mock(InventoryDragEvent.class);
+    when(drag.getInventory()).thenReturn(open);
+    when(drag.getWhoClicked()).thenReturn(player);
+    when(drag.getRawSlots()).thenReturn(java.util.Set.of(5));
+    when(drag.getOldCursor()).thenReturn(cursor);
+    when(drag.getNewItems()).thenReturn(java.util.Map.of(5, cursor));
+    storage.onDrag(drag);
+    assertTrue(kept().contains("5"));
   }
 }

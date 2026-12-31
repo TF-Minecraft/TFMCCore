@@ -152,6 +152,32 @@ class MapFilesTest {
   }
 
   @Test
+  void externalMccChunksAreSweptForDropsAndTemporaryChests() throws IOException {
+    Map<String, Object> frame = Map.of("id", "minecraft:item_frame"), sign = Map.of("id", "minecraft:item");
+    Path entMcc = directory.resolve("c.0.0.mcc");
+    try (var out = new java.io.DataOutputStream(new java.util.zip.DeflaterOutputStream(Files.newOutputStream(entMcc)))) {
+      Nbt.write(out, Map.of("Entities", List.of(frame, sign)));
+    }
+    Path entOut = directory.resolve("out/c.0.0.mcc");
+    assertTrue(RegionFiles.sweepExternal(entMcc, entOut, true));
+    assertFalse(RegionFiles.sweepExternal(entOut, directory.resolve("out/c.0.0b.mcc"), true));
+
+    Map<String, Object> item = Map.of("id", "minecraft:diamond", "count", (byte) 2);
+    Map<String, Object> tempChest = new java.util.LinkedHashMap<>(Map.of(
+        "id", "minecraft:chest",
+        "PublicBukkitValues", Map.of("tfmccore:tutorial_chest", (byte) 1),
+        "Items", List.of(item)));
+    Path regMcc = directory.resolve("c.1.0.mcc");
+    try (var out = new java.io.DataOutputStream(new GZIPOutputStream(Files.newOutputStream(regMcc)))) {
+      Nbt.write(out, Map.of("block_entities", List.of(tempChest)));
+    }
+    Path regOut = directory.resolve("out/c.1.0.mcc");
+    assertTrue(RegionFiles.sweepExternal(regMcc, regOut, false));
+    assertFalse(RegionFiles.sweepExternal(regOut, directory.resolve("out/c.1.0b.mcc"), false));
+    assertFalse(RegionFiles.sweepExternal(Files.write(directory.resolve("empty.mcc"), new byte[0]), regOut, true));
+  }
+
+  @Test
   void aChunkHasOnePlaceInOneFile() {
     assertEquals("r.0.0.mca", RegionFiles.name(8, 25));
     assertEquals("r.-1.1.mca", RegionFiles.name(-1, 32));

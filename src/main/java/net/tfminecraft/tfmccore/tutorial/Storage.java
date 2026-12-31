@@ -1,19 +1,27 @@
 package net.tfminecraft.tfmccore.tutorial;
 
+import io.papermc.paper.event.player.PlayerInventorySlotChangeEvent;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.logging.Level;
 
-import io.papermc.paper.event.player.PlayerInventorySlotChangeEvent;
+import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
+import org.bukkit.block.Block;
+import org.bukkit.block.Container;
 import org.bukkit.block.TileState;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Cancellable;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.inventory.ClickType;
+import org.bukkit.event.inventory.InventoryAction;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
@@ -47,6 +55,7 @@ final class Storage implements Listener {
     }
 
     private final Plugin plugin;
+    private final Set<Location> placedChests = new HashSet<>();
 
     Storage(Plugin plugin) {
         this.plugin = plugin;
@@ -65,12 +74,16 @@ final class Storage implements Listener {
             Texts.send(player, "tutorial.storage-broken");
             return;
         }
-        player.openInventory(shelf.inventory);
+        player.openInventory(shelf.getInventory());
     }
 
     private static void save(Player player, Inventory storage) {
         Kits.takeLent(storage); // whatever way it came in
-        player.getPersistentDataContainer().set(KEPT, PersistentDataType.BYTE_ARRAY, ItemStack.serializeItemsAsBytes(storage.getContents()));
+        saveContents(player, storage.getContents());
+    }
+
+    private static void saveContents(Player player, ItemStack[] contents) {
+        player.getPersistentDataContainer().set(KEPT, PersistentDataType.BYTE_ARRAY, ItemStack.serializeItemsAsBytes(contents));
     }
 
     private static boolean isStorage(Inventory inventory) {
@@ -89,16 +102,57 @@ final class Storage implements Listener {
         } else {
             goesIn = event.getClick() == ClickType.SWAP_OFFHAND ? player.getInventory().getItemInOffHand() : event.getCursor();
         }
-        if (Kits.holdsLent(goesIn)) refuse(event, player);
-        else saveNextTick(player);
+        if (Kits.holdsLent(goesIn)) {
+            refuse(event, player);
+            return;
+        }
+        persistCursorDeposit(event, player);
+        saveNextTick(player);
+    }
+
+    /** Persists cursor-to-storage deposits synchronously so a same-tick autosave cannot lose the item. */
+    private static void persistCursorDeposit(InventoryClickEvent event, Player player) {
+        int slot = event.getRawSlot();
+        if (slot < 0 || slot >= SIZE) return;
+        InventoryAction action = event.getAction();
+        ItemStack cursor = event.getCursor();
+        if (cursor == null || cursor.isEmpty()) return;
+        ItemStack[] snapshot = event.getInventory().getContents().clone();
+        ItemStack current = snapshot[slot];
+        if (action == InventoryAction.PLACE_ALL) {
+            ItemStack placed = cursor.clone();
+            if (current != null && !current.isEmpty()) placed.setAmount(current.getAmount() + cursor.getAmount());
+            snapshot[slot] = placed;
+        } else if (action == InventoryAction.PLACE_ONE) {
+            ItemStack placed = cursor.clone();
+            placed.setAmount((current == null || current.isEmpty() ? 0 : current.getAmount()) + 1);
+            snapshot[slot] = placed;
+        } else if (action == InventoryAction.PLACE_SOME && current != null) {
+            ItemStack placed = current.clone();
+            placed.setAmount(current.getMaxStackSize());
+            snapshot[slot] = placed;
+        } else if (action == InventoryAction.SWAP_WITH_CURSOR) {
+            snapshot[slot] = cursor.clone();
+        } else {
+            return;
+        }
+        saveContents(player, snapshot);
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onDrag(InventoryDragEvent event) {
         if (!isStorage(event.getInventory()) || event.getRawSlots().stream().allMatch(slot -> slot >= SIZE)) return;
         Player player = (Player) event.getWhoClicked();
-        if (Kits.holdsLent(event.getOldCursor())) refuse(event, player);
-        else saveNextTick(player);
+        if (Kits.holdsLent(event.getOldCursor())) {
+            refuse(event, player);
+            return;
+        }
+        ItemStack[] snapshot = event.getInventory().getContents().clone();
+        for (Map.Entry<Integer, ItemStack> entry : event.getNewItems().entrySet()) {
+            if (entry.getKey() >= 0 && entry.getKey() < SIZE) snapshot[entry.getKey()] = entry.getValue();
+        }
+        saveContents(player, snapshot);
+        saveNextTick(player);
     }
 
     private static void refuse(Cancellable event, Player player) {
@@ -147,14 +201,33 @@ final class Storage implements Listener {
         }
     }
 
-    /** Mark placed temporary chests on their block entity so clean-copy saves never capture their contents. */
+    /** Mark placed temporary chests on their block entity and track them so clean-copy saves remove them completely. */
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onPlace(BlockPlaceEvent event) {
         if (!event.getItemInHand().getPersistentDataContainer().has(CHEST)) return;
-        if (event.getBlockPlaced().getState() instanceof TileState tile) {
+        Block block = event.getBlockPlaced();
+        if (block.getState() instanceof TileState tile) {
             tile.getPersistentDataContainer().set(CHEST, PersistentDataType.BOOLEAN, true);
             tile.update(false, false);
+            placedChests.add(block.getLocation());
         }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onBreak(BlockBreakEvent event) {
+        placedChests.remove(event.getBlock().getLocation());
+    }
+
+    /** Removes all placed temporary chests (and their contents) before a planned clean-copy save. */
+    void removeTemporaryChests() {
+        for (Location loc : List.copyOf(placedChests)) {
+            Block block = loc.getBlock();
+            if (block.getState() instanceof TileState tile && tile.getPersistentDataContainer().has(CHEST)) {
+                if (tile instanceof Container container) container.getInventory().clear();
+                block.setType(Material.AIR, false);
+            }
+        }
+        placedChests.clear();
     }
 
     // ---- a chest for a day ----

@@ -157,7 +157,10 @@ public final class TutorialServer implements Listener {
 
     public void close() {
         Window.closeAll(plugin.getServer());
-        if (storage != null) storage.close();
+        if (storage != null) {
+            if (savePlanned) storage.removeTemporaryChests();
+            storage.close();
+        }
         if (signs != null) signs.close();
         if (training != null) training.close();
     }

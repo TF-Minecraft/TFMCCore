@@ -134,23 +134,56 @@ final class RegionFiles {
         for (int index = 0; index < CHUNKS; index++) {
             Map<String, Object> chunk = chunk(from, index, true);
             if (chunk == null) continue;
-            List<Map<String, Object>> blockEntities = Nbt.maps(chunk.get("block_entities"));
-            boolean changed = false;
-            for (Map<String, Object> be : blockEntities) {
-                Object bukkit = be.get("PublicBukkitValues");
-                if (!(bukkit instanceof Map<?, ?> values) || !values.containsKey(TEMP_CHEST_KEY)) continue;
-                List<Map<String, Object>> items = Nbt.maps(be.get("Items"));
-                if (!items.isEmpty()) {
-                    be.put("Items", List.of());
-                    changed = true;
-                }
-            }
-            if (changed) swept.put(index, chunk);
+            if (stripTempChests(chunk)) swept.put(index, chunk);
         }
         if (swept.isEmpty()) return false;
         Files.createDirectories(to.getParent());
         replace(from, to, swept);
         return true;
+    }
+
+    /** Sweeps an external {@code .mcc} chunk file for dropped items (when {@code entities}) or temporary chest contents. */
+    static boolean sweepExternal(Path from, Path to, boolean entities) throws IOException {
+        byte[] raw = Files.readAllBytes(from);
+        if (raw.length == 0) return false;
+        Map<String, Object> chunk = readExternal(raw);
+        boolean changed;
+        if (entities) {
+            List<Map<String, Object>> all = Nbt.maps(chunk.get("Entities"));
+            List<Map<String, Object>> kept = all.stream().filter(e -> !ON_THE_GROUND.contains(e.get("id"))).toList();
+            changed = kept.size() != all.size();
+            if (changed) chunk.put("Entities", kept);
+        } else {
+            changed = stripTempChests(chunk);
+        }
+        if (!changed) return false;
+        Files.createDirectories(to.getParent());
+        try (DataOutputStream out = new DataOutputStream(new DeflaterOutputStream(Files.newOutputStream(to)))) {
+            Nbt.write(out, chunk);
+        }
+        return true;
+    }
+
+    private static Map<String, Object> readExternal(byte[] raw) throws IOException {
+        // GZIP magic 1f 8b; otherwise standard zlib DEFLATE (used by Minecraft for external .mcc chunks)
+        boolean gzip = raw.length >= 2 && raw[0] == (byte) 0x1f && raw[1] == (byte) 0x8b;
+        InputStream in = gzip ? new GZIPInputStream(new ByteArrayInputStream(raw)) : new InflaterInputStream(new ByteArrayInputStream(raw));
+        return Nbt.read(new DataInputStream(new BufferedInputStream(in)));
+    }
+
+    private static boolean stripTempChests(Map<String, Object> chunk) {
+        List<Map<String, Object>> blockEntities = Nbt.maps(chunk.get("block_entities"));
+        boolean changed = false;
+        for (Map<String, Object> be : blockEntities) {
+            Object bukkit = be.get("PublicBukkitValues");
+            if (!(bukkit instanceof Map<?, ?> values) || !values.containsKey(TEMP_CHEST_KEY)) continue;
+            List<Map<String, Object>> items = Nbt.maps(be.get("Items"));
+            if (!items.isEmpty()) {
+                be.put("Items", List.of());
+                changed = true;
+            }
+        }
+        return changed;
     }
 
     private static byte[] pack(Map<String, Object> chunk) throws IOException {

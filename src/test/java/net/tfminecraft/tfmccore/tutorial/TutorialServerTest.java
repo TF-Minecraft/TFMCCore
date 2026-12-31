@@ -114,7 +114,7 @@ class TutorialServerTest {
   }
 
   private TutorialServer on() throws IOException {
-    tutorial.write(CONFIG, "enabled: true\ndaily-reset: true\n");
+    tutorial.write(CONFIG, "enabled: true\ndaily-reset: true\nbuttons:\n  storage:\n    icon: CHEST\n");
     return load();
   }
 

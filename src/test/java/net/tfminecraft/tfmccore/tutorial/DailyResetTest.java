@@ -561,6 +561,10 @@ class DailyResetTest {
     java.util.Map<String, Object> frame = java.util.Map.of("id", "minecraft:item_frame"), sign = java.util.Map.of("id", "minecraft:item");
     RegionFiles.replace(null, file, java.util.Map.of(5, java.util.Map.of("Entities", java.util.List.of(frame, sign))));
     tutorial.write("TFMC_S2/entities/r.0.1.mca", "");
+    java.nio.file.Path ext = tutorial.server.resolve("TFMC_S2/entities/c.0.0.mcc");
+    try (var out = new java.io.DataOutputStream(new java.util.zip.DeflaterOutputStream(Files.newOutputStream(ext)))) {
+      Nbt.write(out, java.util.Map.of("Entities", java.util.List.of(frame, sign)));
+    }
     tutorial.reset().copies.request(new CleanCopies.Request("save", 1, "Builder", "2026-12-28T10:00:00"));
     DailyReset.Report report = run();
     assertNull(report.problem());
