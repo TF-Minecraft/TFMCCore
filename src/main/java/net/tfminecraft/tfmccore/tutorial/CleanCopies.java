@@ -150,11 +150,11 @@ final class CleanCopies {
                 boolean regions = key.startsWith(MapData.REGIONS);
                 if ((entities || regions) && (key.endsWith(".mca") || key.endsWith(".mcc"))) {
                     Path without = swept.resolve(from.size() + (key.endsWith(".mcc") ? ".mcc" : ".mca"));
+                    created.add(without);
                     boolean changed = key.endsWith(".mcc")
                             ? RegionFiles.sweepExternal(source, without, entities)
                             : entities ? RegionFiles.sweep(source, without) : RegionFiles.sweepTemporaryChests(source, without);
                     if (changed) {
-                        created.add(without);
                         source = without;
                         file.setValue(Files.size(without));
                     }

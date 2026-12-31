@@ -49,7 +49,7 @@ final class Rules {
     }
 
     static boolean owned(Cells.Cell cell) {
-        return OWNED.matcher(cell.name()).matches();
+        return OWNED.matcher(cell.name()).matches() || RegionFiles.isTemporaryChest(cell.data());
     }
 
     private static Object without(Map<String, Object> values, Set<String> names) {

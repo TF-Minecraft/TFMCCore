@@ -571,7 +571,9 @@ class DailyResetTest {
     assertEquals(2, report.version());
     assertEquals(java.util.Map.of("Entities", java.util.List.of(frame)), RegionFiles.chunk(file, 5));
     assertEquals("", tutorial.read("TFMC_S2/entities/r.0.1.mca"));
-    assertFalse(Files.exists(tutorial.server.resolve("tutorial-reset/swept")));
+    try (var entries = Files.list(tutorial.server.resolve("tutorial-reset"))) {
+      assertTrue(entries.noneMatch(p -> p.getFileName().toString().startsWith("swept-")));
+    }
   }
 
   @Test

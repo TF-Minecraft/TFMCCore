@@ -336,6 +336,7 @@ class StorageTest {
         org.bukkit.event.inventory.InventoryAction.PLACE_ONE,
         org.bukkit.event.inventory.InventoryAction.PLACE_SOME,
         org.bukkit.event.inventory.InventoryAction.SWAP_WITH_CURSOR)) {
+      kept = null;
       slots[2] = action == org.bukkit.event.inventory.InventoryAction.PLACE_ALL ? null : existing;
       InventoryClickEvent click = mock(InventoryClickEvent.class);
       when(click.getInventory()).thenReturn(open);
@@ -345,7 +346,8 @@ class StorageTest {
       when(click.getAction()).thenReturn(action);
       when(click.getCursor()).thenReturn(cursor);
       storage.onClick(click);
-      assertNotNull(kept());
+      assertNotNull(kept(), action.name());
+      assertTrue(kept().contains("2"), action.name());
     }
 
     InventoryDragEvent drag = mock(InventoryDragEvent.class);

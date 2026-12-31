@@ -85,7 +85,10 @@ final class RegionFiles {
                 int place = old.getInt(index * 4);
                 if (place == 0) continue;
                 int start = (place >>> 8) * SECTOR;
-                chunk = new byte[4 + old.getInt(start)];
+                if (start < 2 * SECTOR || start + 4 > old.capacity()) continue;
+                int len = old.getInt(start);
+                if (len < 0 || start + 4 + len > old.capacity()) continue;
+                chunk = new byte[4 + len];
                 old.get(start, chunk);
             }
             int sectors = (chunk.length + SECTOR - 1) / SECTOR;
@@ -169,12 +172,16 @@ final class RegionFiles {
         return true;
     }
 
+    static boolean isTemporaryChest(Map<String, Object> blockEntity) {
+        Object bukkit = blockEntity.get("PublicBukkitValues");
+        return bukkit instanceof Map<?, ?> values && values.containsKey(TEMP_CHEST_KEY);
+    }
+
     private static boolean stripTempChests(Map<String, Object> chunk) {
         List<Map<String, Object>> blockEntities = Nbt.maps(chunk.get("block_entities"));
         boolean changed = false;
         for (Map<String, Object> be : blockEntities) {
-            Object bukkit = be.get("PublicBukkitValues");
-            if (!(bukkit instanceof Map<?, ?> values) || !values.containsKey(TEMP_CHEST_KEY)) continue;
+            if (!isTemporaryChest(be)) continue;
             List<Map<String, Object>> items = Nbt.maps(be.get("Items"));
             if (!items.isEmpty()) {
                 be.put("Items", List.of());

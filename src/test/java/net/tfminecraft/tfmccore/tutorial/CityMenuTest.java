@@ -574,9 +574,11 @@ class CityMenuTest {
       when(meta.hasCustomModelDataComponent()).thenReturn(true);
       when(meta.getCustomModelDataComponent()).thenReturn(model);
       when(meta.hasItemModel()).thenReturn(true);
+      org.bukkit.NamespacedKey modelKey = new org.bukkit.NamespacedKey("tfmc", "musket");
+      when(meta.getItemModel()).thenReturn(modelKey);
       ItemMeta look = new Icon("m.guns.musket", Material.BOOK).stack().getItemMeta();
       verify(look).setCustomModelDataComponent(model);
-      verify(look).setItemModel(any());
+      verify(look).setItemModel(modelKey);
       windows.made.clear();
       new Icon("m.guns.musket", Material.BOOK).stack();
       when(real.getType()).thenReturn(Material.DIRT); // what TLibs hands out for a missing one
