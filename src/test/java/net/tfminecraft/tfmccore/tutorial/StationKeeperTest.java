@@ -184,6 +184,16 @@ class StationKeeperTest {
   }
 
   @Test
+  void aFixRepairsOnlyAfterTheLeftoversAreGone() {
+    CompletableFuture<Boolean> clearing = new CompletableFuture<>();
+    when(leftovers.clear(any(), any())).thenReturn(clearing);
+    keeper.fix(helper, List.of(forge));
+    verify(repair, never()).repair(any(), any());
+    clearing.complete(true);
+    verify(repair).repair(eq(forge), any());
+  }
+
+  @Test
   void aStationRepairsItselfTenMinutesAfterTheLastVisitor() {
     Player visitor = player(1, 1);
     after(0);

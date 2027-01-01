@@ -346,4 +346,11 @@ class LeftoversTest {
     leftovers.clear(forge, () -> fail("asked")).join();
     assertEquals(List.of("Station forge could not be cleared"), log);
   }
+
+  @Test
+  void itListensAlsoWithoutInteractibleFurniture() {
+    for (java.lang.reflect.Method method : Leftovers.class.getDeclaredMethods()) {
+      assertFalse(method.toGenericString().contains("interactiblefurniture"), method.toGenericString());
+    }
+  }
 }

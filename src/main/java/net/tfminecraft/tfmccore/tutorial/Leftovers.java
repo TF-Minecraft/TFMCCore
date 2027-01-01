@@ -15,6 +15,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.function.BooleanSupplier;
 import java.util.logging.Level;
+import java.util.stream.Collectors;
 
 import org.bukkit.Chunk;
 import org.bukkit.Location;
@@ -195,6 +196,7 @@ final class Leftovers implements Listener {
     }
 
     // ---- InteractibleFurniture ----
+    // No method here names one of its classes: without the plugin the server could not register the listeners above
 
     /** Elsewhere it is only decoration, and locked. */
     private static boolean teachesCookware(Station station) {
@@ -217,15 +219,23 @@ final class Leftovers implements Listener {
     }
 
     private static String name(Box part) {
-        return part.chunkX() + "_" + part.chunkZ() + ".json";
+        return name(part.chunkX(), part.chunkZ());
+    }
+
+    private static String name(int x, int z) {
+        return x + "_" + z + ".json";
     }
 
     /** All of it goes, also what somebody carried away, and the clean pieces come back. */
     private void putBack(World world, Station station, Map<Box, byte[]> clean) throws IOException {
         FurnitureManager manager = InteractibleFurniture.getInstance().getFurnitureManager();
         Map<UUID, Furniture> all = manager.getPlacedFurniture();
+        Set<String> files = station.borders().chunks().stream().map(Leftovers::name).collect(Collectors.toSet());
         for (Furniture piece : List.copyOf(all.values())) {
-            if (piece.isCarried() ? cameFrom(station, piece) : in(station, piece.getLoc())) manager.removePlugin(piece);
+            Database.ChunkKey from = piece.isCarried() ? piece.getCarriedRecordChunk() : null;
+            boolean ours = piece.isCarried() ? from != null && from.world().equals(MapData.WORLD) && files.contains(name(from.x(), from.z()))
+                    : in(station, piece.getLoc());
+            if (ours) manager.removePlugin(piece);
         }
         for (Map.Entry<Box, byte[]> chunk : clean.entrySet()) {
             Box part = chunk.getKey();
@@ -243,11 +253,5 @@ final class Leftovers implements Listener {
                 manager.persistChunk(loaded);
             }
         }
-    }
-
-    private static boolean cameFrom(Station station, Furniture piece) {
-        Database.ChunkKey from = piece.getCarriedRecordChunk();
-        return from != null && from.world().equals(MapData.WORLD) && station.borders().chunks().stream()
-                .anyMatch(part -> part.chunkX() == from.x() && part.chunkZ() == from.z());
     }
 }

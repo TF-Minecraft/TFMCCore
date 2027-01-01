@@ -196,8 +196,8 @@ final class StationKeeper {
     // ---- the commands ----
 
     /**
-     * A helper asked, so it doesn't matter who stands there; but what other visitors are working on stays. Only a station that is being built on, or whose new parts wait for
-     * the save at the restart, is left alone.
+     * A helper asked, so it doesn't matter who stands there; but what other visitors are working on stays.
+     * Only a station that is being built on, or whose new parts wait for the save at the restart, is left alone.
      */
     void fix(CommandSender sender, List<Station> wanted) {
         CompletableFuture<?> all = CompletableFuture.completedFuture(null);
@@ -206,13 +206,14 @@ final class StationKeeper {
                 Texts.send(sender, "tutorial.fix-edited", "station", station.name());
                 continue;
             }
-            leftovers.clear(station, () -> mayRepair(station, false) && nobodyIn(station, sender));
-            all = all.thenCompose(next -> putBack(station, false).handleAsync((done, failed) -> {
+            // One after the other: what a visitor put in the place of a missing piece must be gone before the repair looks
+            all = all.thenCompose(next -> leftovers.clear(station, () -> mayRepair(station, false) && nobodyIn(station, sender)))
+                    .thenComposeAsync(cleared -> putBack(station, false), main).handleAsync((done, failed) -> {
                 if (failed != null) Texts.send(sender, "tutorial.failed", "reason", station.name() + ", see the log");
                 else if (done.count() + done.left() > 0) Texts.send(sender, "tutorial.fix-station", "station", station.name(),
                         "count", done.count(), "left", done.left());
                 return null;
-            }, main));
+            }, main);
         }
         all.thenRun(() -> Texts.send(sender, "tutorial.fix-done"));
     }
