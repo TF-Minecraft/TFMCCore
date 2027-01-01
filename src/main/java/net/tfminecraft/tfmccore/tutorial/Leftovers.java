@@ -1,6 +1,5 @@
 package net.tfminecraft.tfmccore.tutorial;
 
-import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -17,7 +16,6 @@ import java.util.function.BooleanSupplier;
 import java.util.logging.Level;
 import java.util.stream.Collectors;
 
-import org.bukkit.Chunk;
 import org.bukkit.Location;
 import org.bukkit.NamespacedKey;
 import org.bukkit.World;
@@ -239,19 +237,16 @@ final class Leftovers implements Listener {
         }
         for (Map.Entry<Box, byte[]> chunk : clean.entrySet()) {
             Box part = chunk.getKey();
-            Chunk loaded = world.getChunkAt(part.chunkX(), part.chunkZ());
-            try {
-                // It reads its own file only
-                Files.write(new File(plugin.getDataFolder().getParentFile(), COOKWARE + name(part)).toPath(), chunk.getValue());
-                for (Furniture piece : manager.getDatabase().loadChunk(MapData.WORLD, part.chunkX(), part.chunkZ())) {
-                    if (!in(station, piece.getLoc()) || all.containsKey(piece.getEntityId())) continue;
-                    Furniture restored = FurnitureRestoreHandler.restore(piece, all);
-                    if (restored != null) all.put(restored.getEntityId(), restored);
-                }
-            } finally {
-                // The file now lacks what stands in this chunk outside the station: write all of it, whatever went wrong
-                manager.persistChunk(loaded);
+            // It reads only files, and takes the world for a folder. So the real file, which also has the neighbours, stays as it is
+            Path folder = Files.createDirectories(plugin.getDataFolder().toPath().resolve("clean-cookware"));
+            Files.write(folder.resolve(name(part)), chunk.getValue());
+            String from = "../../../" + plugin.getDataFolder().getName() + "/clean-cookware";
+            for (Furniture piece : manager.getDatabase().loadChunk(from, part.chunkX(), part.chunkZ())) {
+                if (!in(station, piece.getLoc()) || all.containsKey(piece.getEntityId())) continue;
+                Furniture restored = FurnitureRestoreHandler.restore(piece, all);
+                if (restored != null) all.put(restored.getEntityId(), restored);
             }
+            manager.persistChunk(world.getChunkAt(part.chunkX(), part.chunkZ()));
         }
     }
 }

@@ -285,8 +285,10 @@ class LeftoversTest {
     Furniture cleanNeighbour = piece(neighbour.getEntityId(), 12, null);
     Database database = mock(Database.class);
     when(furniture.getDatabase()).thenReturn(database);
-    when(database.loadChunk(MapData.WORLD, 0, 0)).thenAnswer(call -> {
-      assertEquals("clean", Files.readString(file));
+    when(database.loadChunk(anyString(), eq(0), eq(0))).thenAnswer(call -> {
+      // where InteractibleFurniture looks, and its own file isn't touched
+      assertEquals("clean", Files.readString(plugins.resolve("InteractibleFurniture/data/chunks/" + call.getArgument(0) + "/0_0.json")));
+      assertEquals("pot with soup", Files.readString(file));
       return List.of(cleanPot, pan, broken, cleanNeighbour);
     });
     InteractibleFurniture running = mock(InteractibleFurniture.class);
@@ -303,11 +305,12 @@ class LeftoversTest {
   }
 
   @Test
-  void piecesOutsideTheStationAreWrittenBackAlsoAfterAnError() throws IOException {
+  void anErrorLeavesTheFileWithTheNeighboursAlone() throws IOException {
     when(manager.isPluginEnabled("InteractibleFurniture")).thenReturn(true);
     String folder = "InteractibleFurniture/data/chunks/TFMC_S2/";
     when(copies.file("plugins/" + folder + "0_0.json")).thenReturn(Files.writeString(plugins.resolve("object"), "clean"));
-    Files.createDirectories(plugins.resolve(folder));
+    Path file = Files.createDirectories(plugins.resolve(folder)).resolve("0_0.json");
+    Files.writeString(file, "pot and neighbour");
     Map<UUID, Furniture> all = new HashMap<>();
     Furniture neighbour = piece(UUID.randomUUID(), 12, all);
     FurnitureManager furniture = mock(FurnitureManager.class);
@@ -322,19 +325,20 @@ class LeftoversTest {
       leftovers.clear(forge, () -> true).join();
     }
     assertEquals(Set.of(neighbour), Set.copyOf(all.values()));
-    verify(furniture).persistChunk(any());
+    assertEquals("pot and neighbour", Files.readString(file));
     assertEquals(List.of("Station forge could not be cleared"), log);
   }
 
   @Test
   void dropsAreNormalAgainAfterAFailure() throws IOException {
+    Files.writeString(plugins.resolve("TFMCCore"), "a file where its folder should be");
     when(manager.isPluginEnabled("InteractibleFurniture")).thenReturn(true);
     when(copies.file("plugins/InteractibleFurniture/data/chunks/TFMC_S2/0_0.json")).thenReturn(Files.writeString(plugins.resolve("object"), "clean"));
     InteractibleFurniture running = mock(InteractibleFurniture.class);
     when(running.getFurnitureManager()).thenReturn(mock(FurnitureManager.class));
     try (MockedStatic<InteractibleFurniture> main = mockStatic(InteractibleFurniture.class)) {
       main.when(InteractibleFurniture::getInstance).thenReturn(running);
-      leftovers.clear(forge, () -> true).join(); // its folder is missing
+      leftovers.clear(forge, () -> true).join();
     }
     assertEquals(List.of("Station forge could not be cleared"), log);
     assertFalse(drop().isCancelled());
