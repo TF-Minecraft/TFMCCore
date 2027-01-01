@@ -64,6 +64,7 @@ public final class TutorialServer implements Listener {
             work -> Thread.ofPlatform().daemon().name("TFMCCore tutorial").unstarted(work));
     private StationKeeper stations;
     private FullReset fullReset;
+    private Leftovers leftovers;
     private Kits kits;
     private CityMenu menu;
     private Visits visits;
@@ -141,6 +142,9 @@ public final class TutorialServer implements Listener {
                 event -> event.registrar().register(command.build(), TutorialCommand.DESCRIPTION));
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
         plugin.getServer().getPluginManager().registerEvents(kits, plugin);
+        if (plugin.getServer().getPluginManager().getPlugin("ItemsAdder") != null) {
+            plugin.getServer().getPluginManager().registerEvents(leftovers, plugin);
+        }
         plugin.getServer().getPluginManager().registerEvents(signs, plugin);
         plugin.getServer().getPluginManager().registerEvents(storage, plugin);
         plugin.getServer().getPluginManager().registerEvents(new Warps(menu), plugin);
@@ -179,8 +183,9 @@ public final class TutorialServer implements Listener {
                 Shortcut.all(config.getConfigurationSection("try")), icons(config.getConfigurationSection("buttons")), kits, visits, storage, lobby);
         signs = new Signs(plugin, menu);
         if (config.isConfigurationSection("wall-map")) wall = new WallMap(config.getConfigurationSection("wall-map"), all, menu::go);
+        leftovers = new Leftovers(plugin, copies, safe ? all : List.of(), worker, main, builders.keySet());
         stations = new StationKeeper(plugin, safe ? all : List.of(),
-                new StationRepair(plugin, copies, worker, main), new Culprits(plugin.getServer()), worker, main, clock,
+                new StationRepair(plugin, copies, worker, main), leftovers, new Culprits(plugin.getServer()), worker, main, clock,
                 () -> savePlanned, builders.keySet(), Duration.ofMinutes(config.getInt("repair-after-minutes", 10)));
         fullReset = new FullReset(plugin, lobby);
         plugin.getServer().getScheduler().runTaskTimer(plugin, () -> {
@@ -190,7 +195,10 @@ public final class TutorialServer implements Listener {
             if (training != null) training.look(plugin.getServer().getWorld(config.getString("training.world", MapData.WORLD)));
             if (wall != null) wall.look(plugin.getServer().getWorld(MapData.WORLD));
         }, LOOK_TICKS, LOOK_TICKS);
-        plugin.getServer().getScheduler().runTaskTimer(plugin, kits::look, KIT_TICKS, KIT_TICKS);
+        plugin.getServer().getScheduler().runTaskTimer(plugin, () -> {
+            kits.look();
+            stations.tidy();
+        }, KIT_TICKS, KIT_TICKS);
         plugin.getServer().getScheduler().runTaskTimer(plugin, () -> signs.follow(plugin.getServer().getOnlinePlayers()), AIM_TICKS, AIM_TICKS);
     }
 

@@ -17,13 +17,14 @@ import org.bukkit.configuration.ConfigurationSection;
  * @param place where visitors arrive: x, y, z, yaw and pitch
  * @param leave parts of the station that only the restart puts back
  * @param checked the plugins it teaches, with the version its texts were last checked against
+ * @param work the blocks that hold a visitor's unfinished work
  * @param lanterns the blocks that lend the kit
  * @param kit console commands that give what the lesson needs
  * @param note a line for whoever takes the kit, may be empty
  * @param guide what to look up with /guide, may be empty
  */
 record Station(String id, String name, Lesson lesson, List<Float> place, Box borders, List<Box> leave,
-        Map<String, String> checked, Set<StationRepair.Spot> lanterns, List<String> kit, String note, String guide) {
+        Map<String, String> checked, Set<StationRepair.Spot> work, Set<StationRepair.Spot> lanterns, List<String> kit, String note, String guide) {
 
     static List<Station> all(ConfigurationSection config, Logger logger) {
         List<Station> stations = new ArrayList<>();
@@ -47,8 +48,12 @@ record Station(String id, String name, Lesson lesson, List<Float> place, Box bor
         if (plugins != null) for (String plugin : plugins.getKeys(false)) checked.put(plugin, plugins.getString(plugin));
         return new Station(id, config.getString("name", id), Lesson.read(config), place,
                 Box.parse(config.getString("borders", "")), config.getStringList("leave").stream().map(Box::parse).toList(),
-                checked, config.getStringList("lanterns").stream().map(Station::spot).collect(Collectors.toSet()),
+                checked, spots(config, "work"), spots(config, "lanterns"),
                 config.getStringList("kit"), config.getString("note", ""), config.getString("guide", ""));
+    }
+
+    private static Set<StationRepair.Spot> spots(ConfigurationSection config, String list) {
+        return config.getStringList(list).stream().map(Station::spot).collect(Collectors.toSet());
     }
 
     private static StationRepair.Spot spot(String text) {

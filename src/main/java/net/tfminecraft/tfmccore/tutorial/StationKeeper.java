@@ -42,6 +42,7 @@ final class StationKeeper {
     private final Plugin plugin;
     private final List<Station> stations;
     private final StationRepair repair;
+    private final Leftovers leftovers;
     private final Culprits culprits;
     private final Executor worker;
     private final Executor main;
@@ -54,6 +55,8 @@ final class StationKeeper {
     private final Duration empty;
     /** When somebody was last seen in a station that was not checked since. */
     private final Map<Station, Instant> visited = new LinkedHashMap<>();
+    /** Stations somebody is in, or left just now. */
+    private final Set<Station> used = new HashSet<>();
     /** Stations that builders in edit mode came near. */
     private final Map<Station, Set<UUID>> edited = new LinkedHashMap<>();
     /** All stations builders in edit mode came near since the start. */
@@ -61,11 +64,12 @@ final class StationKeeper {
     private final Map<Station, PutBack> putBack = new LinkedHashMap<>();
     private final Set<Station> busy = new HashSet<>();
 
-    StationKeeper(Plugin plugin, List<Station> stations, StationRepair repair, Culprits culprits, Executor worker,
+    StationKeeper(Plugin plugin, List<Station> stations, StationRepair repair, Leftovers leftovers, Culprits culprits, Executor worker,
             Executor main, Clock clock, BooleanSupplier savePlanned, Set<UUID> builders, Duration empty) {
         this.plugin = plugin;
         this.stations = stations;
         this.repair = repair;
+        this.leftovers = leftovers;
         this.culprits = culprits;
         this.worker = worker;
         this.main = main;
@@ -109,6 +113,22 @@ final class StationKeeper {
                 return null;
             });
         }
+    }
+
+    /** Call this a few times per second: the next visitor may come right after the last one left. */
+    void tidy() {
+        Set<Station> now = new HashSet<>();
+        for (Player player : plugin.getServer().getOnlinePlayers()) {
+            Location at = player.getLocation();
+            if (!at.getWorld().getName().equals(MapData.WORLD)) continue;
+            for (Station station : stations) if (station.contains(at.getX(), at.getY(), at.getZ())) now.add(station);
+        }
+        for (Station station : List.copyOf(used)) {
+            if (now.contains(station) || !mayRepair(station, true)) continue;
+            used.remove(station);
+            leftovers.clear(station, () -> mayRepair(station, true));
+        }
+        used.addAll(now);
     }
 
     /** Leaving edit mode: the stations around this builder are looked after again. */
@@ -184,6 +204,7 @@ final class StationKeeper {
                 Texts.send(sender, "tutorial.fix-edited", "station", station.name());
                 continue;
             }
+            leftovers.clear(station, () -> mayRepair(station, false));
             all = all.thenCompose(next -> putBack(station, false).handleAsync((done, failed) -> {
                 if (failed != null) Texts.send(sender, "tutorial.failed", "reason", station.name() + ", see the log");
                 else if (done.count() + done.left() > 0) Texts.send(sender, "tutorial.fix-station", "station", station.name(),

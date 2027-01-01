@@ -354,6 +354,7 @@ class MapFilesTest {
             borders: 0 0 0 9 9 9
             leave: [1 1 1 2 2 2]
             checked: {AdvancedCrafting: '2.11.0'}
+            work: [6 1 7]
             lanterns: [3 1 4]
             kit: [give %player% iron_ingot 8]
             note: Buy Iron Smith
@@ -377,7 +378,7 @@ class MapFilesTest {
     assertEquals(new Station("forging", "Forging", new Lesson("craft", new Icon("", Material.ANVIL), "Learn to forge", "Make a helmet", List.of("armour"), "smithy",
         List.of(1.0, 2.5, 3.0)), List.of(1.5f, 2f, 3.5f, 90f, 0f), new Box(0, 0, 0, 9, 9, 9),
         List.of(new Box(1, 1, 1, 2, 2, 2)), Map.of("AdvancedCrafting", "2.11.0"),
-        Set.of(new StationRepair.Spot(3, 1, 4)), List.of("give %player% iron_ingot 8"), "Buy Iron Smith", "smithing"), forging);
+        Set.of(new StationRepair.Spot(6, 1, 7)), Set.of(new StationRepair.Spot(3, 1, 4)), List.of("give %player% iron_ingot 8"), "Buy Iron Smith", "smithing"), forging);
     assertTrue(forging.leaves(2, 2, 2));
     assertFalse(forging.leaves(3, 2, 2));
     assertEquals("plain", stations.getLast().name());
