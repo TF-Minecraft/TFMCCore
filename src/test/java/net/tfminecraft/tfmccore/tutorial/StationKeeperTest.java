@@ -45,6 +45,7 @@ class StationKeeperTest {
   private final PluginManager plugins = mock(PluginManager.class);
   private final World world = mock(World.class);
   private final StationRepair repair = mock(StationRepair.class);
+  private final Leftovers leftovers = mock(Leftovers.class);
   private final Culprits culprits = mock(Culprits.class);
   private final CommandSender helper = mock(CommandSender.class);
   private final List<String> log = new ArrayList<>();
@@ -56,7 +57,7 @@ class StationKeeperTest {
   private StationKeeper keeper;
 
   private static Station station(String id, String name, Box borders) {
-    return new Station(id, name, Lesson.NONE, List.of(), borders, List.of(), Map.of("Cooking", "0.7.13"), Set.of(), List.of(), "", "");
+    return new Station(id, name, Lesson.NONE, List.of(), borders, List.of(), Map.of("Cooking", "0.7.13"), Set.of(), Set.of(), List.of(), "", "");
   }
 
   private final Set<UUID> building = new java.util.HashSet<>();
@@ -79,10 +80,11 @@ class StationKeeperTest {
     when(helper.getName()).thenReturn("Helper");
     installed("0.7.14");
     repairs(StationRepair.Damage.NONE);
+    when(leftovers.clear(any(), any())).thenReturn(CompletableFuture.completedFuture(true));
     Clock clock = mock(Clock.class);
     when(clock.instant()).thenAnswer(call -> now);
     when(clock.getZone()).thenReturn(ZoneOffset.UTC);
-    keeper = new StationKeeper(plugin, List.of(forge, farm), repair, culprits, Runnable::run, Runnable::run, clock,
+    keeper = new StationKeeper(plugin, List.of(forge, farm), repair, leftovers, culprits, Runnable::run, Runnable::run, clock,
         () -> savePlanned, building, Duration.ofMinutes(10));
   }
 
@@ -126,6 +128,69 @@ class StationKeeperTest {
     ArgumentCaptor<BooleanSupplier> goOn = ArgumentCaptor.forClass(BooleanSupplier.class);
     verify(repair, atLeastOnce()).repair(eq(station), goOn.capture());
     return goOn.getValue();
+  }
+
+  @Test
+  void leftoversGoOnceAndOnlyWhenTheLastVisitorLeft() {
+    Player first = player(1, 1);
+    Player second = player(2, 2);
+    keeper.tidy();
+    walk(first, 100, 100);
+    keeper.tidy();
+    verify(leftovers, never()).clear(any(), any());
+    walk(second, 100, 100);
+    keeper.tidy();
+    keeper.tidy();
+    ArgumentCaptor<BooleanSupplier> goOn = ArgumentCaptor.forClass(BooleanSupplier.class);
+    verify(leftovers, times(1)).clear(eq(forge), goOn.capture());
+    assertTrue(goOn.getValue().getAsBoolean());
+    when(leftovers.clear(any(), any())).thenReturn(CompletableFuture.completedFuture(false), CompletableFuture.completedFuture(true));
+    walk(second, 1, 1); // somebody came in before the chunks were there
+    assertFalse(goOn.getValue().getAsBoolean());
+    keeper.tidy();
+    online.clear(); // logging out is leaving too
+    keeper.tidy();
+    verify(leftovers, times(2)).clear(eq(forge), any());
+    keeper.tidy(); // it was put off, so it is asked again, but only once
+    keeper.tidy();
+    verify(leftovers, times(3)).clear(eq(forge), any());
+    verify(leftovers, never()).clear(eq(farm), any());
+  }
+
+  @Test
+  void leftoversStayForABuilderAndAPlannedSaveAndGoWithAFix() {
+    Player builder = player(1, 1);
+    keeper.tidy();
+    after(0, builder);
+    walk(builder, 100, 100);
+    keeper.tidy();
+    keeper.editDone(builder.getUniqueId());
+    building.clear();
+    savePlanned = true;
+    keeper.tidy();
+    verify(leftovers, never()).clear(any(), any());
+    savePlanned = false;
+    keeper.tidy();
+    verify(leftovers).clear(eq(forge), any());
+    player(7, 20);
+    ArgumentCaptor<BooleanSupplier> goOn = ArgumentCaptor.forClass(BooleanSupplier.class);
+    keeper.fix(helper, List.of(farm)); // what a visitor is working on stays
+    verify(leftovers).clear(eq(farm), goOn.capture());
+    assertFalse(goOn.getValue().getAsBoolean());
+    online.clear();
+    keeper.fix(player(7, 20), List.of(farm)); // the helper stands there themselves
+    verify(leftovers, times(2)).clear(eq(farm), goOn.capture());
+    assertTrue(goOn.getValue().getAsBoolean());
+  }
+
+  @Test
+  void aFixRepairsOnlyAfterTheLeftoversAreGone() {
+    CompletableFuture<Boolean> clearing = new CompletableFuture<>();
+    when(leftovers.clear(any(), any())).thenReturn(clearing);
+    keeper.fix(helper, List.of(forge));
+    verify(repair, never()).repair(any(), any());
+    clearing.complete(true);
+    verify(repair).repair(eq(forge), any());
   }
 
   @Test

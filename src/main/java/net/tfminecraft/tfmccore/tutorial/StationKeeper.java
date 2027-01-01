@@ -42,6 +42,7 @@ final class StationKeeper {
     private final Plugin plugin;
     private final List<Station> stations;
     private final StationRepair repair;
+    private final Leftovers leftovers;
     private final Culprits culprits;
     private final Executor worker;
     private final Executor main;
@@ -54,6 +55,8 @@ final class StationKeeper {
     private final Duration empty;
     /** When somebody was last seen in a station that was not checked since. */
     private final Map<Station, Instant> visited = new LinkedHashMap<>();
+    /** Stations somebody is in, or left just now. */
+    private final Set<Station> used = new HashSet<>();
     /** Stations that builders in edit mode came near. */
     private final Map<Station, Set<UUID>> edited = new LinkedHashMap<>();
     /** All stations builders in edit mode came near since the start. */
@@ -61,11 +64,12 @@ final class StationKeeper {
     private final Map<Station, PutBack> putBack = new LinkedHashMap<>();
     private final Set<Station> busy = new HashSet<>();
 
-    StationKeeper(Plugin plugin, List<Station> stations, StationRepair repair, Culprits culprits, Executor worker,
+    StationKeeper(Plugin plugin, List<Station> stations, StationRepair repair, Leftovers leftovers, Culprits culprits, Executor worker,
             Executor main, Clock clock, BooleanSupplier savePlanned, Set<UUID> builders, Duration empty) {
         this.plugin = plugin;
         this.stations = stations;
         this.repair = repair;
+        this.leftovers = leftovers;
         this.culprits = culprits;
         this.worker = worker;
         this.main = main;
@@ -111,6 +115,24 @@ final class StationKeeper {
         }
     }
 
+    /** Call this a few times per second: the next visitor may come right after the last one left. */
+    void tidy() {
+        Set<Station> now = new HashSet<>();
+        for (Player player : plugin.getServer().getOnlinePlayers()) {
+            Location at = player.getLocation();
+            if (!at.getWorld().getName().equals(MapData.WORLD)) continue;
+            for (Station station : stations) if (station.contains(at.getX(), at.getY(), at.getZ())) now.add(station);
+        }
+        for (Station station : List.copyOf(used)) {
+            if (now.contains(station) || !mayRepair(station, true)) continue;
+            used.remove(station);
+            leftovers.clear(station, () -> mayRepair(station, true)).thenAccept(asked -> {
+                if (!asked) used.add(station); // somebody came near meanwhile: again when they are gone
+            });
+        }
+        used.addAll(now);
+    }
+
     /** Leaving edit mode: the stations around this builder are looked after again. */
     void editDone(UUID builder) {
         edited.values().forEach(builders -> builders.remove(builder));
@@ -123,8 +145,8 @@ final class StationKeeper {
                 && station.borders().grown(REACH).contains(at.getX(), at.getY(), at.getZ());
     }
 
-    private boolean nobodyIn(Station station) {
-        return plugin.getServer().getOnlinePlayers().stream().map(Player::getLocation).noneMatch(at ->
+    private boolean nobodyIn(Station station, CommandSender except) {
+        return plugin.getServer().getOnlinePlayers().stream().filter(player -> player != except).map(Player::getLocation).noneMatch(at ->
                 at.getWorld().getName().equals(MapData.WORLD) && station.contains(at.getX(), at.getY(), at.getZ()));
     }
 
@@ -132,7 +154,7 @@ final class StationKeeper {
     private boolean mayRepair(Station station, boolean alone) {
         if (edited.containsKey(station)
                 || plugin.getServer().getOnlinePlayers().stream().anyMatch(player -> buildsAt(player, station))) return false;
-        return savePlanned.getAsBoolean() ? !alone && !built.contains(station) : !alone || nobodyIn(station);
+        return savePlanned.getAsBoolean() ? !alone && !built.contains(station) : !alone || nobodyIn(station, null);
     }
 
     /** Puts a station back and remembers who had changed it. On its own it stops when somebody comes in. */
@@ -174,8 +196,8 @@ final class StationKeeper {
     // ---- the commands ----
 
     /**
-     * A helper asked, so it doesn't matter who stands there. Only a station that is being built on, or whose new parts wait for
-     * the save at the restart, is left alone.
+     * A helper asked, so it doesn't matter who stands there; but what other visitors are working on stays.
+     * Only a station that is being built on, or whose new parts wait for the save at the restart, is left alone.
      */
     void fix(CommandSender sender, List<Station> wanted) {
         CompletableFuture<?> all = CompletableFuture.completedFuture(null);
@@ -184,12 +206,14 @@ final class StationKeeper {
                 Texts.send(sender, "tutorial.fix-edited", "station", station.name());
                 continue;
             }
-            all = all.thenCompose(next -> putBack(station, false).handleAsync((done, failed) -> {
+            // One after the other: what a visitor put in the place of a missing piece must be gone before the repair looks
+            all = all.thenCompose(next -> leftovers.clear(station, () -> mayRepair(station, false) && nobodyIn(station, sender)))
+                    .thenComposeAsync(cleared -> putBack(station, false), main).handleAsync((done, failed) -> {
                 if (failed != null) Texts.send(sender, "tutorial.failed", "reason", station.name() + ", see the log");
                 else if (done.count() + done.left() > 0) Texts.send(sender, "tutorial.fix-station", "station", station.name(),
                         "count", done.count(), "left", done.left());
                 return null;
-            }, main));
+            }, main);
         }
         all.thenRun(() -> Texts.send(sender, "tutorial.fix-done"));
     }

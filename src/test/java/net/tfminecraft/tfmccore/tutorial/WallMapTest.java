@@ -35,7 +35,7 @@ class WallMapTest {
       station("farm", "Farm", 60, 220), station("dig", "Dig", 254, 254));
 
   private static Station station(String id, String name, float x, float z) {
-    return new Station(id, name, Lesson.NONE, List.of(x, 1f, z, 0f, 0f), new Box(0, 0, 0, 1, 1, 1), List.of(), Map.of(), Set.of(), List.of(), "", "");
+    return new Station(id, name, Lesson.NONE, List.of(x, 1f, z, 0f, 0f), new Box(0, 0, 0, 1, 1, 1), List.of(), Map.of(), Set.of(), Set.of(), List.of(), "", "");
   }
 
   private WallMap wall(Station... stations) {

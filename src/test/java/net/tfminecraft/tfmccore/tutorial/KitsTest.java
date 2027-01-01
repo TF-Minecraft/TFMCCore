@@ -59,7 +59,7 @@ class KitsTest {
   private Kits kits;
 
   private static Station station(String id, Box borders, String... kit) {
-    return new Station(id, id, Lesson.NONE, List.of(), borders, List.of(), Map.of(),
+    return new Station(id, id, Lesson.NONE, List.of(), borders, List.of(), Map.of(), Set.of(),
         Set.of(new StationRepair.Spot(borders.x0(), 1, 1)), List.of(kit), id.equals("forge") ? "<accent>Buy Iron Smith" : "", "");
   }
 

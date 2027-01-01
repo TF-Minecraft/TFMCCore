@@ -266,6 +266,7 @@ class TutorialServerTest {
     PluginManager manager = mock(PluginManager.class);
     when(server.getPluginManager()).thenReturn(manager);
     when(manager.getPlugin("RPCharacters")).thenReturn(mock(Plugin.class));
+    when(manager.getPlugin("ItemsAdder")).thenReturn(mock(Plugin.class));
     tutorial.write(CONFIG, "enabled: true\ndaily-reset: true\nwall-map: {frames: 0 0 0 1 1 0, corner: [0, 0]}\n"
         + "training: {one: [10, 20, 30, 90]}\n");
     TutorialServer on = load();
@@ -275,6 +276,7 @@ class TutorialServerTest {
     }
     verify(manager).registerEvents(on, plugin);
     verify(manager).registerEvents(any(Kits.class), eq(plugin));
+    verify(manager).registerEvents(any(Leftovers.class), eq(plugin));
     verify(manager).registerEvents(any(Signs.class), eq(plugin));
     verify(manager).registerEvents(any(Storage.class), eq(plugin));
     verify(manager).registerEvents(any(Warps.class), eq(plugin));
@@ -285,6 +287,8 @@ class TutorialServerTest {
     ArgumentCaptor<Runnable> look = ArgumentCaptor.forClass(Runnable.class);
     verify(scheduler, atLeastOnce()).runTaskTimer(eq(plugin), look.capture(), eq(100L), eq(100L));
     look.getValue().run();
+    verify(scheduler, atLeastOnce()).runTaskTimer(eq(plugin), look.capture(), eq(10L), eq(10L));
+    look.getAllValues().forEach(Runnable::run);
     on.close();
     ArgumentCaptor<LifecycleEventHandler> handler = ArgumentCaptor.forClass(LifecycleEventHandler.class);
     verify(lifecycle).registerEventHandler(any(LifecycleEventType.Prioritizable.class), handler.capture());

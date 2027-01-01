@@ -65,6 +65,7 @@ stations:
     leave: ["135 21 401 136 22 402"] # parts that only the restart puts back
     checked: {AdvancedCrafting: "2.11.0"} # what the station teaches, and the version its signs were last checked against
     guide: crafting                       # the topic /guide opens for it
+    work: [142 24 408]                    # blocks that hold unfinished work, see below
     lanterns: [141 25 401]                # a right-click there lends the kit
     kit:                                  # console commands, everything they give is lent
       - give %player% iron_ingot 8
@@ -73,6 +74,13 @@ wall-map:
   frames: 140 -36 76 143 -32 76  # item frames with maps, facing south
   corner: [0, 0]                 # x and z of the map's top left corner
 ```
+
+When the last visitor leaves a station, what the repair can't see goes at once, so the next visitor finds it free. Each
+block in `work` looks broken to the plugins in `checked`, so they give up the recipe, paper or brew on it; the block itself
+stays. ItemsAdder furniture that visitors put down there is removed, and InteractibleFurniture is back as in the clean copy
+where `checked` names it.
+Nothing drops. It waits while a builder is near or a save is planned. `/tutorial fix` does it too, unless
+a visitor is in the station.
 
 Right-click a training dummy to choose a class at your level, click armour or a shield in your bags,
 or copy your current equipment and stats. The build is shared at that dummy. Only the attacker sees

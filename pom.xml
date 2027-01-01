@@ -14,6 +14,7 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <advancedcrafting.version>2.0.0</advancedcrafting.version>
         <coreprotect.version>25.5.0</coreprotect.version>
+        <interactiblefurniture.version>0.3.2</interactiblefurniture.version>
         <rpcharacters.version>2.0.1</rpcharacters.version>
         <simplefactions.version>4.0.0</simplefactions.version>
         <tlibs.version>2.9.1</tlibs.version>
@@ -88,6 +89,18 @@
             <groupId>net.tfminecraft</groupId>
             <artifactId>advancedcrafting</artifactId>
             <version>${advancedcrafting.version}</version>
+            <scope>provided</scope>
+            <exclusions>
+                <exclusion>
+                    <groupId>*</groupId>
+                    <artifactId>*</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
+            <groupId>net.tfminecraft</groupId>
+            <artifactId>interactiblefurniture</artifactId>
+            <version>${interactiblefurniture.version}</version>
             <scope>provided</scope>
             <exclusions>
                 <exclusion>

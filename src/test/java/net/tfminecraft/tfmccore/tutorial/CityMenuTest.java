@@ -75,7 +75,7 @@ class CityMenuTest {
 
   private static Station station(String id, String name, String topic, float x, String... search) {
     Lesson lesson = new Lesson(topic, new Icon("", Material.STONE), "to " + id, "a " + id, List.of(search), search.length > 1 ? "to_" + id : "", topic.isEmpty() ? List.of() : List.of(x + 5.0, 1.0, 0.0));
-    return new Station(id, name, lesson, List.of(x, 0f, 0f, 0f, 0f), new Box(0, 0, 0, 1, 1, 1), List.of(), Map.of(), Set.of(), List.of(), "", "");
+    return new Station(id, name, lesson, List.of(x, 0f, 0f, 0f, 0f), new Box(0, 0, 0, 1, 1, 1), List.of(), Map.of(), Set.of(), Set.of(), List.of(), "", "");
   }
 
   @BeforeEach
