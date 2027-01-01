@@ -171,8 +171,12 @@ class LeftoversTest {
     Entity gone = place(5, UUID.randomUUID());
     when(world.getEntity(gone.getUniqueId())).thenReturn(null);
     List<Entity> broken = new ArrayList<>();
+    List<String> names = new ArrayList<>();
     listens("AdvancedCrafting", FurnitureBreakEvent.getHandlerList(), true,
-        event -> broken.add(((FurnitureBreakEvent) event).getBukkitEntity()));
+        event -> {
+          broken.add(((FurnitureBreakEvent) event).getBukkitEntity());
+          names.add(((FurnitureBreakEvent) event).getNamespacedID());
+        });
     CustomFurniture piece = mock(CustomFurniture.class);
     when(piece.getEntity()).thenReturn(house);
     Entity anvil = mock(Entity.class);
@@ -186,6 +190,7 @@ class LeftoversTest {
     when(world.getNearbyEntities(new BoundingBox(1, 0, 0, 2, 1, 1))).thenReturn(List.of(bystander, spoiled, anvil));
     CustomFurniture station = mock(CustomFurniture.class);
     when(station.getEntity()).thenReturn(anvil);
+    when(station.getNamespacedID()).thenReturn("tfmc:forging_station");
     try (MockedStatic<CustomFurniture> furniture = mockStatic(CustomFurniture.class)) {
       furniture.when(() -> CustomFurniture.byAlreadySpawned(house)).thenReturn(piece);
       furniture.when(() -> CustomFurniture.byAlreadySpawned(anvil)).thenReturn(station);
@@ -196,6 +201,7 @@ class LeftoversTest {
       furniture.verify(() -> CustomFurniture.byAlreadySpawned(elsewhere), never());
     }
     assertEquals(List.of(anvil, house, anvil), broken);
+    assertEquals("tfmc:forging_station", names.getFirst());
     verify(piece).remove(false);
     verify(station, never()).remove(anyBoolean());
     assertEquals(List.of("Station forge cleared for the next visitor: 1 placed pieces and 0 items taken away"), log);

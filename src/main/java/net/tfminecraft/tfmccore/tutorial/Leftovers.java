@@ -3,11 +3,8 @@ package net.tfminecraft.tfmccore.tutorial;
 import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.lang.reflect.Constructor;
-import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -134,19 +131,19 @@ final class Leftovers implements Listener {
     // ---- work stations and furniture ----
 
     /** To the plugins this station teaches it looks as if the work station broke. They give up what was on it; it stays. */
-    private void finish(Station station, Block block) throws ReflectiveOperationException {
+    private void finish(Station station, Block block) {
         if (runs("ItemsAdder")) {
             for (Entity entity : block.getWorld().getNearbyEntities(BoundingBox.of(block))) {
                 // It throws for anything else
                 if (!entity.getPersistentDataContainer().has(FURNITURE)) continue;
                 CustomFurniture furniture = CustomFurniture.byAlreadySpawned(entity);
-                if (furniture != null) broken(station, furniture);
+                if (furniture != null) tell(station, new Broken(furniture));
             }
         }
         tell(station, new BlockBreakEvent(block, null));
     }
 
-    private int furniture(World world, Station station) throws ReflectiveOperationException {
+    private int furniture(World world, Station station) {
         int gone = 0;
         for (UUID id : List.copyOf(placed)) {
             Entity entity = world.getEntity(id);
@@ -154,20 +151,26 @@ final class Leftovers implements Listener {
             placed.remove(id);
             CustomFurniture furniture = CustomFurniture.byAlreadySpawned(entity);
             if (furniture == null) continue;
-            broken(station, furniture);
+            tell(station, new Broken(furniture));
             furniture.remove(false);
             gone++;
         }
         return gone;
     }
 
-    /** ItemsAdder only makes this event itself, from a part of the furniture that its API hides. */
-    private void broken(Station station, CustomFurniture furniture) throws ReflectiveOperationException {
-        Constructor<?> event = FurnitureBreakEvent.class.getConstructors()[0];
-        Field inside = Arrays.stream(CustomFurniture.class.getDeclaredFields())
-                .filter(field -> field.getType() == event.getParameterTypes()[2]).findFirst().orElseThrow();
-        inside.setAccessible(true);
-        tell(station, (Event) event.newInstance(null, furniture.getEntity(), inside.get(furniture)));
+    /** ItemsAdder takes the name from a part of the furniture that its API hides. */
+    private static final class Broken extends FurnitureBreakEvent {
+        private final String name;
+
+        Broken(CustomFurniture furniture) {
+            super(null, furniture.getEntity(), null);
+            name = furniture.getNamespacedID();
+        }
+
+        @Override
+        public String getNamespacedID() {
+            return name;
+        }
     }
 
     /** Only the plugins the station teaches hear it. One that protects its work station from breaking doesn't stop the others. */
