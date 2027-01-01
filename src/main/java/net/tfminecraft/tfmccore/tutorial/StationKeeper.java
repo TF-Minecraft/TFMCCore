@@ -126,7 +126,9 @@ final class StationKeeper {
         for (Station station : List.copyOf(used)) {
             if (now.contains(station) || !mayRepair(station, true)) continue;
             used.remove(station);
-            leftovers.clear(station, () -> mayRepair(station, true));
+            leftovers.clear(station, () -> mayRepair(station, true)).thenAccept(asked -> {
+                if (!asked) used.add(station); // somebody came near meanwhile: again when they are gone
+            });
         }
         used.addAll(now);
     }
@@ -143,8 +145,8 @@ final class StationKeeper {
                 && station.borders().grown(REACH).contains(at.getX(), at.getY(), at.getZ());
     }
 
-    private boolean nobodyIn(Station station) {
-        return plugin.getServer().getOnlinePlayers().stream().map(Player::getLocation).noneMatch(at ->
+    private boolean nobodyIn(Station station, CommandSender except) {
+        return plugin.getServer().getOnlinePlayers().stream().filter(player -> player != except).map(Player::getLocation).noneMatch(at ->
                 at.getWorld().getName().equals(MapData.WORLD) && station.contains(at.getX(), at.getY(), at.getZ()));
     }
 
@@ -152,7 +154,7 @@ final class StationKeeper {
     private boolean mayRepair(Station station, boolean alone) {
         if (edited.containsKey(station)
                 || plugin.getServer().getOnlinePlayers().stream().anyMatch(player -> buildsAt(player, station))) return false;
-        return savePlanned.getAsBoolean() ? !alone && !built.contains(station) : !alone || nobodyIn(station);
+        return savePlanned.getAsBoolean() ? !alone && !built.contains(station) : !alone || nobodyIn(station, null);
     }
 
     /** Puts a station back and remembers who had changed it. On its own it stops when somebody comes in. */
@@ -194,7 +196,7 @@ final class StationKeeper {
     // ---- the commands ----
 
     /**
-     * A helper asked, so it doesn't matter who stands there. Only a station that is being built on, or whose new parts wait for
+     * A helper asked, so it doesn't matter who stands there; but what other visitors are working on stays. Only a station that is being built on, or whose new parts wait for
      * the save at the restart, is left alone.
      */
     void fix(CommandSender sender, List<Station> wanted) {
@@ -204,7 +206,7 @@ final class StationKeeper {
                 Texts.send(sender, "tutorial.fix-edited", "station", station.name());
                 continue;
             }
-            leftovers.clear(station, () -> mayRepair(station, false));
+            leftovers.clear(station, () -> mayRepair(station, false) && nobodyIn(station, sender));
             all = all.thenCompose(next -> putBack(station, false).handleAsync((done, failed) -> {
                 if (failed != null) Texts.send(sender, "tutorial.failed", "reason", station.name() + ", see the log");
                 else if (done.count() + done.left() > 0) Texts.send(sender, "tutorial.fix-station", "station", station.name(),

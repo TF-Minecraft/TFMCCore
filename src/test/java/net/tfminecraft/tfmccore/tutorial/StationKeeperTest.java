@@ -80,6 +80,7 @@ class StationKeeperTest {
     when(helper.getName()).thenReturn("Helper");
     installed("0.7.14");
     repairs(StationRepair.Damage.NONE);
+    when(leftovers.clear(any(), any())).thenReturn(CompletableFuture.completedFuture(true));
     Clock clock = mock(Clock.class);
     when(clock.instant()).thenAnswer(call -> now);
     when(clock.getZone()).thenReturn(ZoneOffset.UTC);
@@ -143,12 +144,16 @@ class StationKeeperTest {
     ArgumentCaptor<BooleanSupplier> goOn = ArgumentCaptor.forClass(BooleanSupplier.class);
     verify(leftovers, times(1)).clear(eq(forge), goOn.capture());
     assertTrue(goOn.getValue().getAsBoolean());
+    when(leftovers.clear(any(), any())).thenReturn(CompletableFuture.completedFuture(false), CompletableFuture.completedFuture(true));
     walk(second, 1, 1); // somebody came in before the chunks were there
     assertFalse(goOn.getValue().getAsBoolean());
     keeper.tidy();
     online.clear(); // logging out is leaving too
     keeper.tidy();
     verify(leftovers, times(2)).clear(eq(forge), any());
+    keeper.tidy(); // it was put off, so it is asked again, but only once
+    keeper.tidy();
+    verify(leftovers, times(3)).clear(eq(forge), any());
     verify(leftovers, never()).clear(eq(farm), any());
   }
 
@@ -168,8 +173,14 @@ class StationKeeperTest {
     keeper.tidy();
     verify(leftovers).clear(eq(forge), any());
     player(7, 20);
-    keeper.fix(helper, List.of(farm)); // a helper asked: it doesn't matter who stands there
-    verify(leftovers).clear(eq(farm), argThat(BooleanSupplier::getAsBoolean));
+    ArgumentCaptor<BooleanSupplier> goOn = ArgumentCaptor.forClass(BooleanSupplier.class);
+    keeper.fix(helper, List.of(farm)); // what a visitor is working on stays
+    verify(leftovers).clear(eq(farm), goOn.capture());
+    assertFalse(goOn.getValue().getAsBoolean());
+    online.clear();
+    keeper.fix(player(7, 20), List.of(farm)); // the helper stands there themselves
+    verify(leftovers, times(2)).clear(eq(farm), goOn.capture());
+    assertTrue(goOn.getValue().getAsBoolean());
   }
 
   @Test

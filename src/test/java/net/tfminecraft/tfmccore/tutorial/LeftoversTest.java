@@ -156,7 +156,7 @@ class LeftoversTest {
     assertFalse(drop().isCancelled()); // only what the clearing itself lets fall
     assertEquals(List.of("AdvancedCrafting could not clear station forge",
         "Station forge cleared for the next visitor: 0 placed pieces and 1 items taken away"), log);
-    leftovers.clear(forge, () -> false).join();
+    assertFalse(leftovers.clear(forge, () -> false).join());
     assertEquals(2, heard.size());
   }
 
@@ -300,6 +300,30 @@ class LeftoversTest {
     assertEquals(Set.of(cleanPot, pan, neighbour, foreign), Set.copyOf(all.values()));
     verify(furniture).persistChunk(any());
     assertEquals(List.of("Station forge cleared for the next visitor: 0 placed pieces and 2 items taken away"), log);
+  }
+
+  @Test
+  void piecesOutsideTheStationAreWrittenBackAlsoAfterAnError() throws IOException {
+    when(manager.isPluginEnabled("InteractibleFurniture")).thenReturn(true);
+    String folder = "InteractibleFurniture/data/chunks/TFMC_S2/";
+    when(copies.file("plugins/" + folder + "0_0.json")).thenReturn(Files.writeString(plugins.resolve("object"), "clean"));
+    Files.createDirectories(plugins.resolve(folder));
+    Map<UUID, Furniture> all = new HashMap<>();
+    Furniture neighbour = piece(UUID.randomUUID(), 12, all);
+    FurnitureManager furniture = mock(FurnitureManager.class);
+    when(furniture.getPlacedFurniture()).thenReturn(all);
+    Database database = mock(Database.class);
+    when(furniture.getDatabase()).thenReturn(database);
+    when(database.loadChunk(any(), anyInt(), anyInt())).thenThrow(new IllegalStateException("unreadable"));
+    InteractibleFurniture running = mock(InteractibleFurniture.class);
+    when(running.getFurnitureManager()).thenReturn(furniture);
+    try (MockedStatic<InteractibleFurniture> main = mockStatic(InteractibleFurniture.class)) {
+      main.when(InteractibleFurniture::getInstance).thenReturn(running);
+      leftovers.clear(forge, () -> true).join();
+    }
+    assertEquals(Set.of(neighbour), Set.copyOf(all.values()));
+    verify(furniture).persistChunk(any());
+    assertEquals(List.of("Station forge could not be cleared"), log);
   }
 
   @Test

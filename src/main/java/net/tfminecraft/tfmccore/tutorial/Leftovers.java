@@ -88,17 +88,19 @@ final class Leftovers implements Listener {
         vanished++;
     }
 
-    /** {@code goOn} is asked on the server thread, right before anything goes. */
-    CompletableFuture<Void> clear(Station station, BooleanSupplier goOn) {
+    /** {@code goOn} is asked on the server thread, right before anything goes. The result is what it said. */
+    CompletableFuture<Boolean> clear(Station station, BooleanSupplier goOn) {
         World world = plugin.getServer().getWorld(MapData.WORLD);
         CompletableFuture<?> loaded = CompletableFuture.allOf(station.borders().chunks().stream()
                 .map(part -> world.getChunkAtAsync(part.chunkX(), part.chunkZ())).toArray(CompletableFuture[]::new));
         return CompletableFuture.supplyAsync(() -> cookware(station), worker).thenCombine(loaded, (clean, ready) -> clean)
-                .thenAcceptAsync(clean -> {
-                    if (goOn.getAsBoolean()) clear(world, station, clean);
+                .thenApplyAsync(clean -> {
+                    boolean may = goOn.getAsBoolean();
+                    if (may) clear(world, station, clean);
+                    return may;
                 }, main).exceptionally(failed -> {
                     plugin.getLogger().log(Level.WARNING, "Station " + station.id() + " could not be cleared", failed);
-                    return null;
+                    return true; // not again every moment: the next visitor starts it again
                 });
     }
 
@@ -227,15 +229,19 @@ final class Leftovers implements Listener {
         }
         for (Map.Entry<Box, byte[]> chunk : clean.entrySet()) {
             Box part = chunk.getKey();
-            // It reads its own file only. The pieces of this chunk outside the station are written again below.
-            Files.write(new File(plugin.getDataFolder().getParentFile(), COOKWARE + name(part)).toPath(), chunk.getValue());
-            for (Furniture piece : manager.getDatabase().loadChunk(MapData.WORLD, part.chunkX(), part.chunkZ())) {
-                if (!in(station, piece.getLoc()) || all.containsKey(piece.getEntityId())) continue;
-                Furniture restored = FurnitureRestoreHandler.restore(piece, all);
-                if (restored != null) all.put(restored.getEntityId(), restored);
-            }
             Chunk loaded = world.getChunkAt(part.chunkX(), part.chunkZ());
-            manager.persistChunk(loaded);
+            try {
+                // It reads its own file only
+                Files.write(new File(plugin.getDataFolder().getParentFile(), COOKWARE + name(part)).toPath(), chunk.getValue());
+                for (Furniture piece : manager.getDatabase().loadChunk(MapData.WORLD, part.chunkX(), part.chunkZ())) {
+                    if (!in(station, piece.getLoc()) || all.containsKey(piece.getEntityId())) continue;
+                    Furniture restored = FurnitureRestoreHandler.restore(piece, all);
+                    if (restored != null) all.put(restored.getEntityId(), restored);
+                }
+            } finally {
+                // The file now lacks what stands in this chunk outside the station: write all of it, whatever went wrong
+                manager.persistChunk(loaded);
+            }
         }
     }
 
