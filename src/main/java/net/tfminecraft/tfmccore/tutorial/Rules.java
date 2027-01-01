@@ -30,7 +30,7 @@ final class Rules {
     private static final Set<String> RESTLESS_DATA = Set.of("id", "TransferCooldown", "BrewTime", "CookingTimes",
             "CookingTotalTimes", "cooking_time_spent", "cooking_total_time", "lit_time_remaining", "lit_total_time");
 
-    private static final String FURNITURE = "itemsadder:placeable_entity_item";
+    static final String FURNITURE = "itemsadder:placeable_entity_item";
     private static final String CROPS = "playbox_custom_crops:";
     /** What makes a hanging frame or painting the same one. */
     private static final List<String> HANGING = List.of("Item", "ItemRotation", "Fixed", "Invisible", "variant");

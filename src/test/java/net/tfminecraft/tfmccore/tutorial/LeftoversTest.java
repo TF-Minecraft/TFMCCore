@@ -29,6 +29,7 @@ import net.tfminecraft.interactiblefurniture.manager.FurnitureManager;
 import net.tfminecraft.interactiblefurniture.manager.handlers.FurnitureRestoreHandler;
 import org.bukkit.Chunk;
 import org.bukkit.Location;
+import org.bukkit.NamespacedKey;
 import org.bukkit.Server;
 import org.bukkit.World;
 import org.bukkit.block.Block;
@@ -42,9 +43,11 @@ import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.entity.ItemSpawnEvent;
+import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.PluginManager;
 import org.bukkit.plugin.RegisteredListener;
+import org.bukkit.util.BoundingBox;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -65,7 +68,7 @@ class LeftoversTest {
   private final List<HandlerList> lists = new ArrayList<>();
   private final List<RegisteredListener> listeners = new ArrayList<>();
   private final Station forge = new Station("forge", "Forge", Lesson.NONE, List.of(), new Box(0, 0, 0, 9, 9, 9), List.of(),
-      Map.of("AdvancedCrafting", "2.13.0"), Set.of(new StationRepair.Spot(1, 2, 3)), Set.of(), List.of(), "", "");
+      Map.of("AdvancedCrafting", "2.13.0", "InteractibleFurniture", "0.3.2"), Set.of(new StationRepair.Spot(1, 2, 3)), Set.of(), List.of(), "", "");
   private final Leftovers leftovers = new Leftovers(plugin, copies, List.of(forge), Runnable::run, Runnable::run, builders);
 
   @BeforeEach
@@ -84,6 +87,8 @@ class LeftoversTest {
     when(server.getWorld(MapData.WORLD)).thenReturn(world);
     when(world.getName()).thenReturn(MapData.WORLD);
     when(world.getBlockAt(1, 2, 3)).thenReturn(table);
+    when(table.getWorld()).thenReturn(world);
+    when(table.getX()).thenReturn(1);
     when(world.getChunkAtAsync(anyInt(), anyInt())).thenReturn(CompletableFuture.completedFuture(mock(Chunk.class)));
   }
 
@@ -171,13 +176,22 @@ class LeftoversTest {
     CustomFurniture piece = mock(CustomFurniture.class);
     when(piece.getEntity()).thenReturn(house);
     Entity anvil = mock(Entity.class);
+    Entity bystander = mock(Entity.class);
+    Entity spoiled = mock(Entity.class);
+    for (Entity entity : List.of(anvil, bystander, spoiled)) {
+      PersistentDataContainer data = mock(PersistentDataContainer.class);
+      when(data.has(NamespacedKey.fromString("itemsadder:placeable_entity_item"))).thenReturn(entity != bystander);
+      when(entity.getPersistentDataContainer()).thenReturn(data);
+    }
+    when(world.getNearbyEntities(new BoundingBox(1, 0, 0, 2, 1, 1))).thenReturn(List.of(bystander, spoiled, anvil));
     CustomFurniture station = mock(CustomFurniture.class);
     when(station.getEntity()).thenReturn(anvil);
     try (MockedStatic<CustomFurniture> furniture = mockStatic(CustomFurniture.class)) {
       furniture.when(() -> CustomFurniture.byAlreadySpawned(house)).thenReturn(piece);
-      furniture.when(() -> CustomFurniture.byAlreadySpawned(table)).thenReturn(station);
+      furniture.when(() -> CustomFurniture.byAlreadySpawned(anvil)).thenReturn(station);
       leftovers.clear(forge, () -> true).join();
       leftovers.clear(forge, () -> true).join();
+      furniture.verify(() -> CustomFurniture.byAlreadySpawned(bystander), never());
       furniture.verify(() -> CustomFurniture.byAlreadySpawned(sign), never());
       furniture.verify(() -> CustomFurniture.byAlreadySpawned(elsewhere), never());
     }
@@ -185,6 +199,16 @@ class LeftoversTest {
     verify(piece).remove(false);
     verify(station, never()).remove(anyBoolean());
     assertEquals(List.of("Station forge cleared for the next visitor: 1 placed pieces and 0 items taken away"), log);
+  }
+
+  @Test
+  void cookwareThatIsOnlyDecorationIsLeftAlone() throws IOException {
+    when(manager.isPluginEnabled("InteractibleFurniture")).thenReturn(true);
+    Station magic = new Station("magic", "Magic", Lesson.NONE, List.of(), new Box(0, 0, 0, 9, 9, 9), List.of(),
+        Map.of("Magic", "0.22.0"), Set.of(), Set.of(), List.of(), "", "");
+    leftovers.clear(magic, () -> true).join();
+    verify(copies, never()).file(anyString());
+    assertEquals(List.of(), log);
   }
 
   @Test

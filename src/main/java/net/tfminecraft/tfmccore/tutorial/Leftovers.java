@@ -21,6 +21,7 @@ import java.util.logging.Level;
 
 import org.bukkit.Chunk;
 import org.bukkit.Location;
+import org.bukkit.NamespacedKey;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Entity;
@@ -35,6 +36,7 @@ import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.entity.ItemSpawnEvent;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.RegisteredListener;
+import org.bukkit.util.BoundingBox;
 
 import dev.lone.itemsadder.api.CustomFurniture;
 import dev.lone.itemsadder.api.Events.FurnitureBreakEvent;
@@ -51,6 +53,7 @@ import net.tfminecraft.interactiblefurniture.manager.handlers.FurnitureRestoreHa
  * the next visitor finds it free. Nothing drops: the materials were lent.
  */
 final class Leftovers implements Listener {
+    private static final NamespacedKey FURNITURE = NamespacedKey.fromString(Rules.FURNITURE);
     private static final String COOKWARE = "InteractibleFurniture/data/chunks/" + MapData.WORLD + "/";
 
     private final Plugin plugin;
@@ -110,7 +113,7 @@ final class Leftovers implements Listener {
             for (StationRepair.Spot spot : station.work()) finish(station, world.getBlockAt(spot.x(), spot.y(), spot.z()));
             if (runs("ItemsAdder")) pieces = furniture(world, station);
             if (pieces > 0 && runs("Dowsing")) forgetNodes();
-            if (runs("InteractibleFurniture")) putBack(world, station, cookware);
+            if (teachesCookware(station) && runs("InteractibleFurniture")) putBack(world, station, cookware);
         } catch (IOException | ReflectiveOperationException failed) {
             throw new IllegalStateException(failed);
         } finally {
@@ -132,8 +135,14 @@ final class Leftovers implements Listener {
 
     /** To the plugins this station teaches it looks as if the work station broke. They give up what was on it; it stays. */
     private void finish(Station station, Block block) throws ReflectiveOperationException {
-        CustomFurniture furniture = runs("ItemsAdder") ? CustomFurniture.byAlreadySpawned(block) : null;
-        if (furniture != null) broken(station, furniture);
+        if (runs("ItemsAdder")) {
+            for (Entity entity : block.getWorld().getNearbyEntities(BoundingBox.of(block))) {
+                // It throws for anything else
+                if (!entity.getPersistentDataContainer().has(FURNITURE)) continue;
+                CustomFurniture furniture = CustomFurniture.byAlreadySpawned(entity);
+                if (furniture != null) broken(station, furniture);
+            }
+        }
         tell(station, new BlockBreakEvent(block, null));
     }
 
@@ -182,10 +191,16 @@ final class Leftovers implements Listener {
 
     // ---- InteractibleFurniture ----
 
+    /** Elsewhere it is only decoration, and locked. */
+    private static boolean teachesCookware(Station station) {
+        return station.checked().containsKey("InteractibleFurniture");
+    }
+
     /** What the clean copy knows of the furniture in each chunk of the station. */
     private Map<Box, byte[]> cookware(Station station) {
         try {
             Map<Box, byte[]> clean = new HashMap<>();
+            if (!teachesCookware(station)) return clean;
             for (Box part : station.borders().chunks()) {
                 Path file = copies.file("plugins/" + COOKWARE + name(part));
                 if (file != null) clean.put(part, Files.readAllBytes(file));

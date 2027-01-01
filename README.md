@@ -77,7 +77,8 @@ wall-map:
 
 When the last visitor leaves a station, what the repair can't see goes at once, so the next visitor finds it free. Each
 block in `work` looks broken to the plugins in `checked`, so they give up the recipe, paper or brew on it; the block itself
-stays. ItemsAdder furniture that visitors put down there is removed, and InteractibleFurniture is back as in the clean copy.
+stays. ItemsAdder furniture that visitors put down there is removed, and InteractibleFurniture is back as in the clean copy
+where `checked` names it.
 Nothing drops. It waits while a builder is near or a save is planned. `/tutorial fix` does it too.
 
 Right-click a training dummy to choose a class at your level, click armour or a shield in your bags,
